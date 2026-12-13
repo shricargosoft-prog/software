@@ -27,5 +27,8 @@
   },
   "devDependencies": {
     "prisma": "^6.19.3"
+  },
+  "engines": {
+    "node": "24.x"
   }
 }

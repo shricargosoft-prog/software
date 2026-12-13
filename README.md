@@ -116,13 +116,18 @@ Two Vercel projects from the same GitHub repo, plus a hosted PostgreSQL (e.g. Ne
    Nothing to run in a terminal: every backend deploy runs `npm run vercel-build`
    (`backend/scripts/vercel-build.js`), which creates / updates the tables and, the first time only,
    creates the one admin from `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (no test logins in production).
-2. **Backend project**: Vercel → Add New Project → this repo → Root Directory `backend` → Framework "Other".
-   Environment variables: `DATABASE_URL` (added by the Neon connection), `NODE_ENV=production`, `APP_ORIGIN=https://<frontend domain>`,
-   `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (type a strong password yourself),
-   `TRUST_PROXY=true` (real client IP for login rate limits), and the SMTP values when you have them.
-   `backend/api/index.js` + `backend/vercel.json` run the Express app as one serverless function.
+2. **Backend project**: Vercel → Add New Project → this repo → Root Directory `backend` → Framework Preset **Express**
+   (auto-detected; it runs `src/app.js`, which default-exports the app, as one serverless function).
+   **Build Command: override → `npm run vercel-build`** (tables + first admin). Node.js 24.x (`engines` in package.json).
+   Environment variables (Production + Preview): `DATABASE_URL` (added by the Neon connection; used for queries,
+   pooled), `NODE_ENV=production`, `APP_ORIGIN=https://<frontend domain>`, `TRUST_PROXY=true`,
+   `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (type a strong password yourself; only used to create the
+   first admin, so it can be deleted afterwards), and the SMTP values when you have them.
+   Migrations use `DATABASE_URL_UNPOOLED` (Neon's direct URL) when it exists, else `DATABASE_URL`.
+   Check: `https://<backend domain>/api/health` → `{"ok":true,"db":"ok"}` (it queries the database).
 3. **Frontend project**: Add New Project → same repo → Root Directory `frontend` (Next.js is detected).
-   Environment variable: `BACKEND_URL=https://<backend domain>`. The browser only talks to the frontend
+   Environment variable: `BACKEND_URL=https://<backend domain>` (no trailing slash; read at build time, so redeploy
+   the frontend after changing it). No `NEXT_PUBLIC_` variables are needed. The browser only talks to the frontend
    domain; `/api/*` is forwarded to the backend, so login cookies stay on one domain.
 4. After the first frontend deploy, put its final domain in the backend's `APP_ORIGIN` and redeploy the backend
    (passkeys / Touch ID are tied to this domain).

@@ -2,7 +2,7 @@
 
 Company: **Shree Express Cargo**. Main hub branch: **Ahmedabad, Gujarat**.
 Stack (keep): Next.js App Router, plain JS (`frontend/`) · Node.js + Express 5, ESM (`backend/`) · PostgreSQL + Prisma 6.
-Hosting later: Hostinger KVM 2 VPS (PM2, nginx, HTTPS). Live demo now on Vercel (two projects: `backend/` as one serverless function via `backend/api/index.js`, `frontend/`; Neon Postgres) — steps in README. Keep `frontend/public/models/` ready for Blender/Three.js 3D, but do NOT add 3D yet.
+Hosting later: Hostinger KVM 2 VPS (PM2, nginx, HTTPS). Live demo now on Vercel (two projects: `backend/` with the Express preset, entry `src/app.js` default export, build command `npm run vercel-build`; `frontend/`; Neon Postgres; Node 24.x) — steps in README. Keep `frontend/public/models/` ready for Blender/Three.js 3D, but do NOT add 3D yet.
 
 ## How to work
 - Build in phases (bottom of this file), one at a time. After each phase explain in simple Hinglish how to run and test it.

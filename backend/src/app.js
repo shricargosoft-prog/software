@@ -1,4 +1,5 @@
 import express from 'express';
+import { prisma } from './db.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { checkOrigin, loadUser, requireAuth, requirePasswordChanged, requireRole } from './modules/auth/session.js';
 import { branchesRouter } from './modules/branches/branches.routes.js';
@@ -12,7 +13,6 @@ import { expensesRouter } from './modules/expenses/expenses.routes.js';
 
 export const app = express();
 
-// Requests come through Next.js (and nginx on the VPS) on the same machine
 // Which proxies to trust for the real client IP (rate limits) and HTTPS.
 // VPS behind nginx on the same machine: loopback (default). Vercel: TRUST_PROXY=true.
 const trustProxy = process.env.TRUST_PROXY;
@@ -22,7 +22,15 @@ app.use(express.json({ limit: '1mb' }));
 app.use(checkOrigin);
 app.use(loadUser);
 
-app.get('/api/health', (_req, res) => res.json({ ok: true }));
+// Health check that also proves the database answers (no details leaked)
+app.get('/api/health', async (_req, res) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    res.json({ ok: true, db: 'ok' });
+  } catch {
+    res.status(503).json({ ok: false, db: 'error' });
+  }
+});
 app.use('/api/auth', authRouter);
 app.use('/api/public/track', publicTrackingRouter); // no login
 
@@ -45,3 +53,7 @@ app.use((err, _req, res, _next) => {
   console.error(err);
   res.status(500).json({ error: 'Something went wrong on the server' });
 });
+
+// Vercel's Express preset uses this file (src/app.js) and needs a default export.
+// Locally and on the VPS, src/server.js imports the app and calls app.listen().
+export default app;
