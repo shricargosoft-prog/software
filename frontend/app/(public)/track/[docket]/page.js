@@ -26,9 +26,10 @@ export default function TrackPage() {
   const events = s ? [...s.trackingEvents].reverse() : []; // newest first
 
   return (
-    <div className="site-wrap track-page">
-      <h1>Track Shipment</h1>
-      <TrackForm initial={docket} compact />
+    <div className="sx-wrap sx-page sx-track-page">
+      <p className="sx-label">(Live tracking)</p>
+      <h1 className="sx-page-title">Track<br />shipment</h1>
+      <TrackForm initial={docket} variant="hero" />
 
       {state.loading && <p className="muted">Searching…</p>}
 
