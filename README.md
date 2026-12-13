@@ -112,15 +112,13 @@ All routes except `/api/auth/*`, `/api/public/*` and `/api/health` need login. `
 
 Two Vercel projects from the same GitHub repo, plus a hosted PostgreSQL (e.g. Neon, free tier):
 
-1. **Database**: create a Postgres database (Vercel → Storage → Neon, or neon.tech). Copy its connection URL.
-   From your Mac, create the tables and the one admin (no test logins in production):
-   ```bash
-   cd backend
-   DATABASE_URL="<neon url>" npx prisma migrate deploy
-   DATABASE_URL="<neon url>" NODE_ENV=production ADMIN_USERNAME=admin ADMIN_EMAIL=<you> ADMIN_PASSWORD=<strong password> npm run db:seed
-   ```
+1. **Database**: create a Postgres database (Vercel → Storage → Neon) and connect it to the backend project.
+   Nothing to run in a terminal: every backend deploy runs `npm run vercel-build`
+   (`backend/scripts/vercel-build.js`), which creates / updates the tables and, the first time only,
+   creates the one admin from `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (no test logins in production).
 2. **Backend project**: Vercel → Add New Project → this repo → Root Directory `backend` → Framework "Other".
-   Environment variables: `DATABASE_URL`, `NODE_ENV=production`, `APP_ORIGIN=https://<frontend domain>`,
+   Environment variables: `DATABASE_URL` (added by the Neon connection), `NODE_ENV=production`, `APP_ORIGIN=https://<frontend domain>`,
+   `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (type a strong password yourself),
    `TRUST_PROXY=true` (real client IP for login rate limits), and the SMTP values when you have them.
    `backend/api/index.js` + `backend/vercel.json` run the Express app as one serverless function.
 3. **Frontend project**: Add New Project → same repo → Root Directory `frontend` (Next.js is detected).
