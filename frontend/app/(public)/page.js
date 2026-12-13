@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import TrackForm from '@/components/TrackForm';
 import SiteLoader from '@/components/site/SiteLoader';
@@ -43,41 +44,33 @@ export default function HomePage() {
       <script dangerouslySetInnerHTML={{ __html: LOADER_SKIP }} />
       <SiteLoader />
 
-      {/* Hero: big type + docket box */}
+      {/* Hero: render of our truck being loaded (Blender), tinted orange, big name on top, docket box */}
       <section className="sx-hero" id="track">
+        <div className="sx-hero-media">
+          <Image
+            src="/hero/shree-truck-loading.jpg"
+            alt="Shree Express Cargo container truck being loaded with parcels by our team"
+            fill
+            priority
+            sizes="100vw"
+            className="sx-hero-img"
+          />
+        </div>
         <div className="sx-wrap sx-hero-inner">
-          <p className="sx-hero-kicker">
-            <span className="sx-dot" aria-hidden="true" />
-            Courier &amp; cargo · {COMPANY.hubCity}, {COMPANY.hubState}
-          </p>
-          <div className="sx-badge" aria-hidden="true">
-            <svg className="ring" viewBox="0 0 120 120">
-              <defs><path id="sx-ring" d="M60 60m-46 0a46 46 0 1 1 92 0a46 46 0 1 1-92 0" /></defs>
-              <text><textPath href="#sx-ring" textLength="286" lengthAdjust="spacing">Book · Dispatch · Track · Deliver ·</textPath></text>
-            </svg>
-            <span className="sx-badge-core">
-              <svg width="36" height="36" viewBox="0 0 34 34"><path d="M9 13.5 17 9l8 4.5v8L17 26l-8-4.5z" fill="currentColor" /><path d="M9 13.5 17 18l8-4.5M17 18v8" stroke="#121213" strokeWidth="1.6" fill="none" /></svg>
-            </span>
-          </div>
+          <p className="sx-hero-kicker">Courier &amp; Cargo</p>
           <h1 className="sx-hero-title">
-            <span><span>Shree</span> <span>Express</span></span>
-            <span><span className="sx-outline">Cargo</span></span>
+            <span><span>Shree</span> <span>Express</span> <span>Cargo</span></span>
           </h1>
-
-          <div className="sx-hero-track">
-            <div>
-              <h2>Track your shipment</h2>
-              <p>Enter the docket number from your receipt. No login needed.</p>
-            </div>
-            <TrackForm variant="hero" />
-          </div>
         </div>
 
-        <ul className="sx-wrap sx-hero-foot" aria-label="Highlights">
-          <li>(01) {COMPANY.hubCity} hub</li>
-          <li>(02) All-India delivery</li>
-          <li>(03) Live tracking</li>
-        </ul>
+        <div className="sx-wrap sx-hero-bottom">
+          <p className="sx-hero-note">Based in {COMPANY.hubCity}, {COMPANY.hubState}</p>
+          <div className="sx-hero-track">
+            <p>Track your shipment</p>
+            <TrackForm variant="hero" />
+          </div>
+          <p className="sx-hero-note sx-right">Live tracking · No login</p>
+        </div>
       </section>
 
       {/* Moving strip of services */}

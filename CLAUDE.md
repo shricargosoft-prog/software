@@ -2,13 +2,13 @@
 
 Company: **Shree Express Cargo**. Main hub branch: **Ahmedabad, Gujarat**.
 Stack (keep): Next.js App Router, plain JS (`frontend/`) · Node.js + Express 5, ESM (`backend/`) · PostgreSQL + Prisma 6.
-Hosting later: Hostinger KVM 2 VPS (PM2, nginx, HTTPS). Live demo now on Vercel (two projects: `backend/` with the Express preset, entry `src/app.js` default export, build command `npm run vercel-build`; `frontend/`; Neon Postgres; Node 24.x) — steps in README. Keep `frontend/public/models/` ready for Blender/Three.js 3D, but do NOT add 3D yet.
+Hosting later: Hostinger KVM 2 VPS (PM2, nginx, HTTPS). Live demo now on Vercel (two projects: `backend/` with the Express preset, entry `src/app.js` default export, build command `npm run vercel-build`; `frontend/`; Neon Postgres; Node 24.x) — steps in README. Keep `frontend/public/models/` ready for Blender/Three.js 3D, but do NOT add live 3D (Three.js) yet. The home hero uses a pre-rendered Blender image (`frontend/public/hero/`), built by `design/hero-scene/build_scene.py` (asset sources listed in that file).
 
 ## How to work
 - Build in phases (bottom of this file), one at a time. After each phase explain in simple Hinglish how to run and test it.
 - Make smart decisions yourself; ask the user only for decisions that are hard to undo.
 - Clean, fast, professional design; works on desktop and mobile; installable as a PWA (`app/manifest.js` + icons).
-- Do NOT build: e-way bill portal integration (only store numbers), WhatsApp notifications, 3D models.
+- Do NOT build: e-way bill portal integration (only store numbers), WhatsApp notifications, live 3D models (pre-rendered Blender images are fine).
 
 ## Code conventions
 - Backend modules: `backend/src/modules/<name>/` (routes, service, validation); register in `backend/src/app.js`.
@@ -18,7 +18,7 @@ Hosting later: Hostinger KVM 2 VPS (PM2, nginx, HTTPS). Live demo now on Vercel 
 - Company name/hub/contact details: `backend/src/lib/company.js` and `frontend/lib/company.js`.
 - Admin-changeable values live in the `settings` table, never hard-coded.
 - Money words: Revenue = `total_charge` (before GST); Profit = revenue − `expenses`; cancelled bookings never counted. Reports SQL lives in `backend/src/modules/reports/reports.service.js`; branch scope via `scopeBranchId()` in `backend/src/lib/period.js` (branch login = own branch only).
-- Public website look: styles in `frontend/app/(public)/site.css`, all scoped under `.sx` (never touches the logged-in app). Palette: orange `#ff3401`, ink `#121213`, off-white `#f1efed`; font Archivo (wide axis) via `next/font`. Small text on orange is always ink (white only for very large type). First-visit loader once per session (`sx-loaded`); header has Track popover + Login; hero has the Track box.
+- Public website look: styles in `frontend/app/(public)/site.css`, all scoped under `.sx` (never touches the logged-in app). Palette: orange `#ff3401`, ink `#121213`, off-white `#f1efed`; font Zalando Sans (as on designbybrandin.com) via `next/font`. Hero: Blender render tinted orange (grayscale + multiply), centred heavy name, Track box in the bottom row. Small text on orange is always ink (white only for very large type). First-visit loader once per session (`sx-loaded`); header has Track popover + Login; hero has the Track box.
 - Charts: hand-made SVG in `frontend/components/charts/` (colours `--series-1..3` validated for colour-blind safety); every chart has a legend, tooltip and a table view.
 - Forms must work with keyboard + barcode/QR scanner gun (types value + Enter). Enter = next field; Ctrl/Cmd+S = save.
 - Roles: `ADMIN` (one), `BRANCH` (`users.branchId`, one per branch), `PARTY` (`users.partyId`; UI calls it "Client"). `/login` chooser → `/login/admin|branch|client`; the API rejects a login on the wrong type (`loginAs`). Bookings get `branchId` from `bookingBranchFor(user)` (branch → own, admin → hub); GST compares the destination with that branch's state. Branch users may only read their own branch's data.

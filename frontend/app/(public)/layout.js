@@ -1,19 +1,19 @@
 import Link from 'next/link';
 import { cookies } from 'next/headers';
-import { Archivo } from 'next/font/google';
+import { Zalando_Sans } from 'next/font/google';
 import SiteHeader from '@/components/site/SiteHeader';
 import { COMPANY } from '@/lib/company';
 import './site.css';
 
-// Archivo with its width axis: wide + heavy for the big headings, normal for body text
-const archivo = Archivo({ subsets: ['latin'], axes: ['wdth'], display: 'swap', variable: '--font-sx' });
+// Zalando Sans (variable weight + width): heavy for the big headings, regular for body text
+const zalando = Zalando_Sans({ subsets: ['latin'], axes: ['wdth'], display: 'swap', variable: '--font-sx' });
 
 // Website shell (no login needed): floating header, page, footer with a giant wordmark
 export default async function PublicLayout({ children }) {
   const loggedIn = (await cookies()).has('sec_session');
   const year = new Date().getFullYear();
   return (
-    <div className={`site sx ${archivo.variable}`}>
+    <div className={`site sx ${zalando.variable}`}>
       <a href="#sx-main" className="sx-skip">Skip to content</a>
       <SiteHeader loggedIn={loggedIn} />
 

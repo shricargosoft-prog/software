@@ -1,0 +1,641 @@
+"""
+Shree Express Cargo – hero image scene (Blender 4.2+ / 5.x, Cycles).
+
+A container truck with the company name on the container, rear doors open, and
+workers loading parcels. Everything is built from code (no add-ons needed).
+
+Run (from this folder):
+  blender -b -P build_scene.py -- --assets <dir> --out hero.png [--preview] [--save scene.blend]
+
+<dir> must contain: sky.hdr (Poly Haven, CC0), concrete_diff.jpg / concrete_rough.jpg /
+concrete_nor_gl.jpg (Poly Haven "concrete_floor_worn_001", CC0), zalando800.ttf (Zalando Sans 800, OFL).
+"""
+import math
+import os
+import sys
+
+import bpy
+from mathutils import Vector
+
+argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+def arg(name, default=None):
+    return argv[argv.index(name) + 1] if name in argv else default
+
+ASSETS = arg('--assets', os.path.dirname(os.path.abspath(__file__)))
+OUT = arg('--out', os.path.join(ASSETS, 'hero.png'))
+PREVIEW = '--preview' in argv
+SAVE = arg('--save')
+
+# ---------------------------------------------------------------- reset
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+col = scene.collection
+
+def link(obj):
+    col.objects.link(obj)
+    return obj
+
+def hexcol(h, a=1.0):
+    h = h.lstrip('#')
+    srgb = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    lin = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in srgb]
+    return (*lin, a)
+
+# ---------------------------------------------------------------- materials
+def principled(name, color, rough=0.5, metal=0.0, coat=0.0, emit=None, emit_strength=0.0, transmission=0.0):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    b = m.node_tree.nodes['Principled BSDF']
+    b.inputs['Base Color'].default_value = hexcol(color) if isinstance(color, str) else color
+    b.inputs['Roughness'].default_value = rough
+    b.inputs['Metallic'].default_value = metal
+    if coat:
+        b.inputs['Coat Weight'].default_value = coat
+    if emit:
+        b.inputs['Emission Color'].default_value = hexcol(emit)
+        b.inputs['Emission Strength'].default_value = emit_strength
+    if transmission:
+        b.inputs['Transmission Weight'].default_value = transmission
+    return m
+
+def add_bump(m, kind='noise', scale=40.0, strength=0.15, wave_axis='X', distance=0.02):
+    """Adds a procedural bump (noise grain or corrugation waves) to a principled material."""
+    nt = m.node_tree
+    b = nt.nodes['Principled BSDF']
+    coord = nt.nodes.new('ShaderNodeTexCoord')
+    if kind == 'wave':
+        tex = nt.nodes.new('ShaderNodeTexWave')
+        tex.wave_type = 'BANDS'
+        tex.bands_direction = wave_axis
+        tex.wave_profile = 'SIN'
+        tex.inputs['Scale'].default_value = scale
+        tex.inputs['Distortion'].default_value = 0.0
+        nt.links.new(coord.outputs['Object'], tex.inputs['Vector'])
+    else:
+        tex = nt.nodes.new('ShaderNodeTexNoise')
+        tex.inputs['Scale'].default_value = scale
+        tex.inputs['Detail'].default_value = 8
+        nt.links.new(coord.outputs['Object'], tex.inputs['Vector'])
+    bump = nt.nodes.new('ShaderNodeBump')
+    bump.inputs['Strength'].default_value = strength
+    bump.inputs['Distance'].default_value = distance
+    nt.links.new(tex.outputs['Fac'] if kind == 'wave' else tex.outputs['Fac'], bump.inputs['Height'])
+    nt.links.new(bump.outputs['Normal'], b.inputs['Normal'])
+    return m
+
+def add_dirt(m, color2, scale=3.0, amount=0.35):
+    """Mixes a second colour in with noise so surfaces are not perfectly clean."""
+    nt = m.node_tree
+    b = nt.nodes['Principled BSDF']
+    base = tuple(b.inputs['Base Color'].default_value)
+    coord = nt.nodes.new('ShaderNodeTexCoord')
+    noise = nt.nodes.new('ShaderNodeTexNoise')
+    noise.inputs['Scale'].default_value = scale
+    noise.inputs['Detail'].default_value = 10
+    nt.links.new(coord.outputs['Object'], noise.inputs['Vector'])
+    ramp = nt.nodes.new('ShaderNodeValToRGB')
+    ramp.color_ramp.elements[0].position = 0.45
+    ramp.color_ramp.elements[1].position = 0.75
+    nt.links.new(noise.outputs['Fac'], ramp.inputs['Fac'])
+    mix = nt.nodes.new('ShaderNodeMix')
+    mix.data_type = 'RGBA'
+    mix.inputs['A'].default_value = base
+    mix.inputs['B'].default_value = hexcol(color2)
+    math_n = nt.nodes.new('ShaderNodeMath')
+    math_n.operation = 'MULTIPLY'
+    math_n.inputs[1].default_value = amount
+    nt.links.new(ramp.outputs['Color'], math_n.inputs[0])
+    nt.links.new(math_n.outputs['Value'], mix.inputs['Factor'])
+    nt.links.new(mix.outputs['Result'], b.inputs['Base Color'])
+    return m
+
+M = {}
+M['cab'] = add_dirt(principled('cab', '#ff3d0a', rough=0.32, coat=0.6), '#8a3a1a', scale=2.5, amount=0.18)
+M['container'] = add_bump(add_dirt(principled('container', '#eeeae4', rough=0.45), '#a69a8a', scale=1.6, amount=0.35),
+                          kind='wave', scale=9.0, strength=0.6, wave_axis='X', distance=0.03)
+M['rail'] = principled('rail', '#d9d4cc', rough=0.5, metal=0.3)
+M['interior'] = add_dirt(principled('interior', '#cfc8bd', rough=0.7), '#6b6052', scale=4, amount=0.4)
+M['floor_wood'] = add_bump(principled('floor_wood', '#5a3a22', rough=0.7), kind='wave', scale=30, strength=0.3, wave_axis='Y')
+M['dark'] = principled('dark', '#1a1a1c', rough=0.55)
+M['chassis'] = principled('chassis', '#222224', rough=0.6, metal=0.4)
+M['tire'] = add_bump(principled('tire', '#121213', rough=0.85), kind='noise', scale=200, strength=0.3)
+M['rim'] = principled('rim', '#b9b9b9', rough=0.3, metal=1.0)
+M['glass'] = principled('glass', '#0c1418', rough=0.05, metal=0.0, coat=1.0)
+M['chrome'] = principled('chrome', '#dddddd', rough=0.12, metal=1.0)
+M['headlight'] = principled('headlight', '#ffffff', rough=0.1, emit='#fff3d6', emit_strength=4.0)
+M['taillight'] = principled('taillight', '#d01a00', rough=0.2, emit='#ff2a00', emit_strength=2.0)
+M['text'] = principled('text', '#121213', rough=0.95)
+M['brand'] = principled('brand', '#ff3401', rough=0.85)
+M['white'] = principled('white', '#f4f2ee', rough=0.5)
+M['box'] = add_bump(add_dirt(principled('box', '#b07d4a', rough=0.8), '#7d5530', scale=6, amount=0.45), kind='noise', scale=60, strength=0.08)
+M['box2'] = add_bump(add_dirt(principled('box2', '#c29261', rough=0.8), '#8a6038', scale=6, amount=0.4), kind='noise', scale=60, strength=0.08)
+M['tape'] = principled('tape', '#ff3401', rough=0.35)
+M['label'] = principled('label', '#f7f5f0', rough=0.6)
+M['pallet'] = add_dirt(principled('pallet', '#8c6a45', rough=0.85), '#4d3a26', scale=8, amount=0.5)
+M['skin'] = add_bump(principled('skin', '#8d5a3c', rough=0.45), kind='noise', scale=120, strength=0.05)
+M['skin2'] = add_bump(principled('skin2', '#6e4329', rough=0.45), kind='noise', scale=120, strength=0.05)
+M['hair'] = principled('hair', '#0d0b0a', rough=0.6)
+M['shirt_navy'] = add_bump(principled('shirt_navy', '#1f2b44', rough=0.85), kind='noise', scale=300, strength=0.15)
+M['shirt_orange'] = add_bump(principled('shirt_orange', '#e8501a', rough=0.85), kind='noise', scale=300, strength=0.15)
+M['shirt_grey'] = add_bump(principled('shirt_grey', '#8a8c90', rough=0.85), kind='noise', scale=300, strength=0.15)
+M['shirt_white'] = add_bump(principled('shirt_white', '#e9e6df', rough=0.85), kind='noise', scale=300, strength=0.15)
+M['vest'] = principled('vest', '#ff5a00', rough=0.6, emit='#ff5a00', emit_strength=0.15)
+M['reflective'] = principled('reflective', '#e6e6e6', rough=0.2, metal=0.6)
+M['pants'] = add_bump(principled('pants', '#2b2f36', rough=0.85), kind='noise', scale=300, strength=0.15)
+M['pants2'] = add_bump(principled('pants2', '#3a3328', rough=0.85), kind='noise', scale=300, strength=0.15)
+M['shoe'] = principled('shoe', '#151515', rough=0.6)
+M['cap'] = principled('cap', '#ff3401', rough=0.7)
+M['shed'] = add_bump(add_dirt(principled('shed', '#9da3a8', rough=0.5, metal=0.4), '#5c6066', scale=1.2, amount=0.4),
+                     kind='wave', scale=4.0, strength=0.5, wave_axis='X', distance=0.05)
+M['shutter'] = add_bump(principled('shutter', '#5b6066', rough=0.5, metal=0.5), kind='wave', scale=12, strength=0.5, wave_axis='Z')
+M['pole'] = principled('pole', '#4a4d52', rough=0.5, metal=0.7)
+
+# concrete ground from Poly Haven textures
+def ground_material():
+    m = bpy.data.materials.new('ground')
+    m.use_nodes = True
+    nt = m.node_tree
+    b = nt.nodes['Principled BSDF']
+    coord = nt.nodes.new('ShaderNodeTexCoord')
+    mapn = nt.nodes.new('ShaderNodeMapping')
+    mapn.inputs['Scale'].default_value = (0.22, 0.22, 0.22)
+    nt.links.new(coord.outputs['Object'], mapn.inputs['Vector'])
+    def img(fname, noncolor=False):
+        t = nt.nodes.new('ShaderNodeTexImage')
+        t.image = bpy.data.images.load(os.path.join(ASSETS, fname))
+        if noncolor:
+            t.image.colorspace_settings.name = 'Non-Color'
+        nt.links.new(mapn.outputs['Vector'], t.inputs['Vector'])
+        return t
+    d = img('concrete_diff.jpg')
+    r = img('concrete_rough.jpg', True)
+    n = img('concrete_nor_gl.jpg', True)
+    lift = nt.nodes.new('ShaderNodeBrightContrast')
+    lift.inputs['Bright'].default_value = 0.12
+    nt.links.new(d.outputs['Color'], lift.inputs['Color'])
+    nt.links.new(lift.outputs['Color'], b.inputs['Base Color'])
+    nt.links.new(r.outputs['Color'], b.inputs['Roughness'])
+    nm = nt.nodes.new('ShaderNodeNormalMap')
+    nt.links.new(n.outputs['Color'], nm.inputs['Color'])
+    nt.links.new(nm.outputs['Normal'], b.inputs['Normal'])
+    return m
+M['ground'] = ground_material()
+
+# ---------------------------------------------------------------- geometry helpers
+def box(name, size, loc, mat, bevel=0.0, rot=(0, 0, 0), segments=3):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=loc, rotation=rot)
+    o = bpy.context.active_object
+    o.name = name
+    o.scale = size
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    if bevel:
+        mod = o.modifiers.new('bevel', 'BEVEL')
+        mod.width = bevel
+        mod.segments = segments
+        mod.limit_method = 'ANGLE'
+        for p in o.data.polygons:
+            p.use_smooth = True
+        wn = o.modifiers.new('wn', 'WEIGHTED_NORMAL')
+        wn.keep_sharp = True
+    o.data.materials.append(mat)
+    return o
+
+def cylinder(name, r, depth, loc, mat, rot=(0, 0, 0), verts=48, bevel=0.0):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r, depth=depth, location=loc, rotation=rot)
+    o = bpy.context.active_object
+    o.name = name
+    for p in o.data.polygons:
+        p.use_smooth = True
+    if bevel:
+        mod = o.modifiers.new('bevel', 'BEVEL')
+        mod.width = bevel
+        mod.segments = 4
+        mod.limit_method = 'ANGLE'
+    o.data.materials.append(mat)
+    return o
+
+def sphere(name, r, loc, mat, scale=(1, 1, 1)):
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=r, location=loc, segments=48, ring_count=24)
+    o = bpy.context.active_object
+    o.name = name
+    o.scale = scale
+    for p in o.data.polygons:
+        p.use_smooth = True
+    o.data.materials.append(mat)
+    return o
+
+# ---------------------------------------------------------------- ground + environment
+bpy.ops.mesh.primitive_plane_add(size=400, location=(0, 0, 0))
+ground = bpy.context.active_object
+ground.name = 'ground'
+ground.data.materials.append(M['ground'])
+
+world = bpy.data.worlds.new('world')
+scene.world = world
+world.use_nodes = True
+wn = world.node_tree
+env = wn.nodes.new('ShaderNodeTexEnvironment')
+env.image = bpy.data.images.load(os.path.join(ASSETS, 'sky.hdr'))
+mapw = wn.nodes.new('ShaderNodeMapping')
+mapw.inputs['Rotation'].default_value = (0, 0, math.radians(200))
+cw = wn.nodes.new('ShaderNodeTexCoord')
+wn.links.new(cw.outputs['Generated'], mapw.inputs['Vector'])
+wn.links.new(mapw.outputs['Vector'], env.inputs['Vector'])
+bg = wn.nodes['Background']
+bg.inputs['Strength'].default_value = 0.4
+wn.links.new(env.outputs['Color'], bg.inputs['Color'])
+
+# low warm sun from behind-right (rim light) + soft fill from camera side
+bpy.ops.object.light_add(type='SUN', location=(0, 0, 10), rotation=(math.radians(80), 0, math.radians(-42)))
+sun = bpy.context.active_object
+sun.data.energy = 6.5
+sun.data.angle = math.radians(1.5)
+sun.data.color = (1.0, 0.74, 0.5)
+bpy.ops.object.light_add(type='AREA', location=(10, -16, 9), rotation=(math.radians(55), 0, math.radians(30)))
+fill = bpy.context.active_object
+fill.data.energy = 2500
+fill.data.size = 12
+fill.data.color = (0.85, 0.9, 1.0)
+
+# ---------------------------------------------------------------- truck
+# Truck runs along X; cab at -X, container rear (open doors) at +X; camera sees the -Y side.
+CX0, CX1 = -3.7, 5.0          # container length
+CW = 2.5                      # container width
+CZ0, CZ1 = 1.25, 3.95         # container floor / roof
+Y0, Y1 = -CW / 2, CW / 2
+
+# chassis
+box('chassis_L', (11.2, 0.18, 0.28), (-0.4, -0.45, 1.0), M['chassis'], bevel=0.02)
+box('chassis_R', (11.2, 0.18, 0.28), (-0.4, 0.45, 1.0), M['chassis'], bevel=0.02)
+for x in (-5.2, -3.0, 0.0, 2.6, 4.6):
+    box(f'cross_{x}', (0.15, 1.0, 0.18), (x, 0, 1.0), M['chassis'])
+# side under-run guard + fuel tank + toolbox
+box('guard', (4.6, 0.06, 0.08), (-0.4, Y0 + 0.05, 0.72), M['chassis'], bevel=0.01)
+box('guard2', (4.6, 0.06, 0.08), (-0.4, Y0 + 0.05, 0.95), M['chassis'], bevel=0.01)
+cylinder('fuel', 0.32, 1.3, (-2.95, Y0 + 0.4, 0.9), M['chrome'], rot=(0, math.radians(90), 0), bevel=0.03)
+box('toolbox', (0.8, 0.5, 0.5), (-1.6, Y0 + 0.35, 0.9), M['dark'], bevel=0.03)
+
+# wheels: front axle + tandem rear axles (dual tyres at rear)
+def wheel(x, y, dual=False):
+    for k, dy in enumerate((0.0, 0.34) if dual else (0.0,)):
+        yy = y + (dy if y > 0 else -dy) * -1
+        t = cylinder(f'tyre_{x}_{y}_{k}', 0.53, 0.3, (x, yy, 0.53), M['tire'], rot=(math.radians(90), 0, 0), verts=64, bevel=0.07)
+    side = -1 if y < 0 else 1
+    rim = cylinder(f'rim_{x}_{y}', 0.32, 0.04, (x, y + side * 0.15, 0.53), M['rim'], rot=(math.radians(90), 0, 0), verts=48, bevel=0.01)
+    hub = cylinder(f'hub_{x}_{y}', 0.12, 0.08, (x, y + side * 0.18, 0.53), M['chrome'], rot=(math.radians(90), 0, 0), verts=32, bevel=0.01)
+    for i in range(8):
+        a = i * math.pi / 4
+        cylinder(f'nut_{x}_{y}_{i}', 0.022, 0.05, (x + 0.2 * math.cos(a), y + side * 0.18, 0.53 + 0.2 * math.sin(a)), M['chrome'], rot=(math.radians(90), 0, 0), verts=12)
+for x, dual in ((-4.65, False), (2.55, True), (3.75, True)):
+    wheel(x, Y0 + 0.15, dual)
+    wheel(x, Y1 - 0.15, dual)
+# mud flaps + wheel arches
+for x in (3.75 + 0.75,):
+    box('flap', (0.03, 0.6, 0.55), (x, Y0 + 0.35, 0.55), M['dark'])
+box('arch_front', (1.3, 0.35, 0.12), (-4.65, Y0 + 0.2, 1.12), M['dark'], bevel=0.04)
+
+# cab (boxy Indian truck cab)
+cab = box('cab', (2.3, 2.45, 2.25), (-5.05, 0, 2.17), M['cab'], bevel=0.14, segments=4)
+box('cab_roof_fairing', (1.5, 2.3, 0.55), (-4.6, 0, 3.55), M['cab'], bevel=0.2, segments=4)
+box('windshield', (0.04, 2.1, 0.95), (-6.21, 0, 2.62), M['glass'], bevel=0.05, rot=(0, math.radians(-6), 0))
+box('side_window', (0.95, 0.03, 0.7), (-5.35, Y0 - 0.005, 2.7), M['glass'], bevel=0.04)
+box('door_line', (0.02, 0.02, 1.6), (-4.6, Y0 - 0.01, 2.0), M['dark'])
+box('door_handle', (0.18, 0.04, 0.04), (-4.8, Y0 - 0.03, 2.25), M['chrome'], bevel=0.01)
+box('grille', (0.05, 1.7, 0.6), (-6.22, 0, 1.6), M['dark'], bevel=0.02)
+for i in range(6):
+    box(f'grille_bar_{i}', (0.06, 1.65, 0.035), (-6.24, 0, 1.38 + i * 0.09), M['chrome'])
+box('bumper', (0.3, 2.5, 0.32), (-6.2, 0, 1.0), M['dark'], bevel=0.05)
+for y in (-0.92, 0.92):
+    box(f'headlight_{y}', (0.06, 0.38, 0.2), (-6.22, y, 1.62), M['headlight'], bevel=0.03)
+    box(f'indicator_{y}', (0.06, 0.18, 0.1), (-6.22, y, 1.36), M['brand'], bevel=0.02)
+box('step1', (0.6, 0.3, 0.06), (-5.0, Y0 + 0.05, 1.05), M['chrome'])
+box('step2', (0.6, 0.3, 0.06), (-5.0, Y0 + 0.05, 0.7), M['chrome'])
+box('mirror_arm', (0.04, 0.35, 0.04), (-5.95, Y0 - 0.15, 2.9), M['dark'])
+box('mirror', (0.08, 0.12, 0.45), (-5.95, Y0 - 0.33, 2.7), M['dark'], bevel=0.03)
+box('cab_stripe', (2.2, 0.02, 0.12), (-5.05, Y0 - 0.012, 1.55), M['white'])
+box('visor', (0.35, 2.3, 0.06), (-6.2, 0, 3.15), M['dark'], bevel=0.02)
+
+# container shell (open at the rear)
+box('c_floor', (CX1 - CX0, CW, 0.14), ((CX0 + CX1) / 2, 0, CZ0 - 0.07), M['chassis'])
+box('c_floor_in', (CX1 - CX0 - 0.1, CW - 0.12, 0.02), ((CX0 + CX1) / 2, 0, CZ0 + 0.01), M['floor_wood'])
+box('c_roof', (CX1 - CX0, CW, 0.08), ((CX0 + CX1) / 2, 0, CZ1 - 0.04), M['container'])
+box('c_front', (0.08, CW, CZ1 - CZ0), (CX0 + 0.04, 0, (CZ0 + CZ1) / 2), M['container'])
+side_L = box('c_side_L', (CX1 - CX0, 0.06, CZ1 - CZ0), ((CX0 + CX1) / 2, Y0 + 0.03, (CZ0 + CZ1) / 2), M['container'])
+box('c_side_R', (CX1 - CX0, 0.06, CZ1 - CZ0), ((CX0 + CX1) / 2, Y1 - 0.03, (CZ0 + CZ1) / 2), M['container'])
+# inside walls (slightly darker, so the open rear reads as a deep box)
+box('c_in_L', (CX1 - CX0 - 0.1, 0.01, CZ1 - CZ0 - 0.1), ((CX0 + CX1) / 2, Y0 + 0.065, (CZ0 + CZ1) / 2), M['interior'])
+box('c_in_R', (CX1 - CX0 - 0.1, 0.01, CZ1 - CZ0 - 0.1), ((CX0 + CX1) / 2, Y1 - 0.065, (CZ0 + CZ1) / 2), M['interior'])
+box('c_in_top', (CX1 - CX0 - 0.1, CW - 0.12, 0.01), ((CX0 + CX1) / 2, 0, CZ1 - 0.085), M['interior'])
+# frame: rails + corner posts
+for z in (CZ0 + 0.04, CZ1 - 0.06):
+    box(f'rail_L_{z}', (CX1 - CX0 + 0.04, 0.12, 0.14), ((CX0 + CX1) / 2, Y0, z), M['rail'], bevel=0.015)
+for x in (CX0 + 0.06, CX1 - 0.06):
+    box(f'post_{x}', (0.14, 0.14, CZ1 - CZ0 + 0.04), (x, Y0, (CZ0 + CZ1) / 2), M['rail'], bevel=0.015)
+    box(f'post_R_{x}', (0.14, 0.14, CZ1 - CZ0 + 0.04), (x, Y1, (CZ0 + CZ1) / 2), M['rail'], bevel=0.015)
+box('rear_header', (0.14, CW, 0.18), (CX1 - 0.06, 0, CZ1 - 0.09), M['rail'], bevel=0.015)
+box('rear_sill', (0.16, CW, 0.12), (CX1 - 0.06, 0, CZ0 - 0.02), M['rail'], bevel=0.015)
+for y in (-0.7, 0.7):
+    box(f'tail_{y}', (0.05, 0.3, 0.12), (CX1 + 0.02, y, 1.0), M['taillight'], bevel=0.02)
+
+# rear doors swung fully open against the sides (270°)
+def door(side):
+    sgn = -1 if side == 'L' else 1
+    w, h = CW / 2, CZ1 - CZ0 - 0.1
+    d = box(f'door_{side}', (w, 0.05, h), (CX1 - w / 2 + 0.05, sgn * (CW / 2 + 0.1), (CZ0 + CZ1) / 2), M['container'], bevel=0.01)
+    for k in range(2):
+        cylinder(f'lockbar_{side}_{k}', 0.025, h - 0.1, (CX1 - 0.25 - k * 0.6, sgn * (CW / 2 + 0.14), (CZ0 + CZ1) / 2), M['chrome'], verts=16)
+door('L')
+door('R')
+
+# brand on the container side facing the camera (-Y)
+def text(name, body, size, loc, mat, align='LEFT', extrude=0.004, rot=(math.radians(90), 0, 0), spacing=1.0):
+    curve = bpy.data.curves.new(name, 'FONT')
+    curve.body = body
+    curve.font = FONT
+    curve.size = size
+    curve.extrude = extrude
+    curve.align_x = align
+    curve.space_character = spacing
+    o = bpy.data.objects.new(name, curve)
+    o.location = loc
+    o.rotation_euler = rot
+    link(o)
+    o.data.materials.append(mat)
+    return o
+
+FONT = bpy.data.fonts.load(os.path.join(ASSETS, 'zalando800.ttf'))
+YS = Y0 - 0.006  # just in front of the side wall
+text('brand_name', 'SHREE EXPRESS', 0.82, (-2.35, YS, 2.62), M['text'], spacing=0.96)
+text('brand_cargo', 'CARGO', 0.82, (-2.35, YS, 1.78), M['brand'], spacing=0.96)
+text('brand_tag', 'AHMEDABAD  ·  ALL INDIA', 0.17, (0.75, YS, 1.86), M['text'], spacing=1.1)
+# logo tile: orange rounded square with a white parcel
+logo = box('logo_tile', (1.15, 0.02, 1.15), (-3.05, Y0 - 0.012, 2.6), M['brand'], bevel=0.16, segments=6)
+logo.scale = (1, 1, 1)
+# parcel mark on the tile (three faces of a box)
+def quad(name, pts, mat):
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(pts, [], [list(range(len(pts)))])
+    o = bpy.data.objects.new(name, me)
+    link(o)
+    me.materials.append(mat)
+    return o
+cx, cz, s, yy = -3.05, 2.6, 0.42, Y0 - 0.026
+top = [(cx, yy, cz + s), (cx + s * 0.95, yy, cz + s * 0.47), (cx, yy, cz - 0.02), (cx - s * 0.95, yy, cz + s * 0.47)]
+quad('parcel_top', [(x, y, z) for x, y, z in top], M['white'])
+quad('parcel_left', [(cx - s * 0.95, yy, cz + s * 0.4), (cx - 0.03, yy, cz - 0.08), (cx - 0.03, yy, cz - s * 1.05), (cx - s * 0.95, yy, cz - s * 0.55)], M['white'])
+quad('parcel_right', [(cx + s * 0.95, yy, cz + s * 0.4), (cx + 0.03, yy, cz - 0.08), (cx + 0.03, yy, cz - s * 1.05), (cx + s * 0.95, yy, cz - s * 0.55)], M['white'])
+# orange stripe along the bottom of the container + docket/website line
+box('c_stripe', (CX1 - CX0 - 0.3, 0.01, 0.16), ((CX0 + CX1) / 2, Y0 - 0.008, 1.5), M['brand'])
+# small text on the cab door
+text('cab_name', 'SHREE EXPRESS CARGO', 0.11, (-5.6, Y0 - 0.02, 1.75), M['white'])
+
+# ---------------------------------------------------------------- parcels
+import random
+random.seed(7)
+def parcel(name, size, loc, rotz=0.0, mat=None):
+    mat = mat or random.choice((M['box'], M['box2']))
+    b = box(name, size, loc, mat, bevel=0.012, rot=(0, 0, rotz), segments=2)
+    sx, sy, sz = size
+    # orange brand tape across the top + a white shipping label on one side
+    t = box(name + '_tape', (sx + 0.004, 0.07, 0.004), (loc[0], loc[1], loc[2] + sz / 2 + 0.002), M['tape'], rot=(0, 0, rotz))
+    t2 = box(name + '_tape2', (0.004, 0.07, sz * 0.4), (loc[0] - sx / 2 - 0.002, loc[1], loc[2] + sz * 0.3), M['tape'], rot=(0, 0, rotz))
+    t2.location = (Vector(loc) + Vector((-(sx / 2 + 0.002) * math.cos(rotz), -(sx / 2 + 0.002) * math.sin(rotz), sz * 0.3)))
+    lab = box(name + '_label', (sx * 0.35, 0.003, sz * 0.3), (0, 0, 0), M['label'], rot=(0, 0, rotz))
+    lab.location = Vector(loc) + Vector((math.sin(rotz) * (sy / 2 + 0.002), -math.cos(rotz) * (sy / 2 + 0.002), -sz * 0.1))
+    return b
+
+# stacked parcels inside the container (already loaded)
+for i in range(7):
+    for j in range(4):
+        for k in range(4):
+            if k == 3 and (i + j) % 3 == 0:
+                continue
+            sx, sy, sz = 0.62, 0.55, 0.55
+            parcel(f'in_{i}_{j}_{k}', (sx, sy, sz), (CX0 + 0.45 + i * 0.66, Y0 + 0.42 + j * 0.57, CZ0 + 0.29 + k * 0.57),
+                   rotz=random.uniform(-0.04, 0.04))
+# pallet with a stack of parcels behind the truck
+PX, PY = 8.0, -0.4
+box('pallet_top', (1.25, 1.05, 0.04), (PX, PY, 0.14), M['pallet'])
+for dy in (-0.45, 0, 0.45):
+    box(f'pallet_block_{dy}', (1.25, 0.12, 0.1), (PX, PY + dy, 0.06), M['pallet'])
+for i in range(2):
+    for j in range(2):
+        for k in range(3 if (i + j) % 2 == 0 else 2):
+            parcel(f'stack_{i}_{j}_{k}', (0.58, 0.48, 0.46), (PX - 0.3 + i * 0.6, PY - 0.25 + j * 0.5, 0.39 + k * 0.47),
+                   rotz=random.uniform(-0.08, 0.08))
+# a few loose parcels on the ground
+parcel('loose1', (0.5, 0.42, 0.4), (6.7, -2.1, 0.2), rotz=0.4)
+parcel('loose2', (0.42, 0.36, 0.34), (7.1, -2.55, 0.17), rotz=-0.3)
+parcel('loose3', (0.5, 0.42, 0.4), (6.75, -2.15, 0.61), rotz=0.25)
+
+# ---------------------------------------------------------------- workers
+# Bodies are built from joint chains with the Skin modifier (then subdivided), dressed with
+# separate shirt / pants / skin pieces. Each pose lists joint positions in the worker's own space
+# (facing +Y, feet on z=0, height ~1.72 m).
+def chain_obj(name, joints, edges, radii, mat, roots=(0,), subsurf=2):
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([tuple(j) for j in joints], edges, [])
+    o = bpy.data.objects.new(name, me)
+    link(o)
+    sk = o.modifiers.new('skin', 'SKIN')
+    sk.use_smooth_shade = True
+    sk.branch_smoothing = 0.6
+    for i, r in enumerate(radii):
+        o.data.skin_vertices[0].data[i].radius = r
+    for r in roots:
+        o.data.skin_vertices[0].data[r].use_root = True
+    ss = o.modifiers.new('subsurf', 'SUBSURF')
+    ss.levels = subsurf
+    ss.render_levels = subsurf
+    o.data.materials.append(mat)
+    return o
+
+def lerp(a, b, t):
+    return tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
+
+def worker(name, pose, loc, rotz, shirt, pants, skin, cap=False, vest=False, carry=None):
+    P = pose
+    parts = []
+    # torso + upper arms (shirt): pelvis, spine, chest, neck-base, shoulders, elbows, sleeve ends
+    sl_L = lerp(P['elbow_L'], P['hand_L'], 0.12)
+    sl_R = lerp(P['elbow_R'], P['hand_R'], 0.12)
+    joints = [P['pelvis'], P['spine'], P['chest'], P['neck'], P['sh_L'], P['elbow_L'], sl_L, P['sh_R'], P['elbow_R'], sl_R]
+    edges = [(0, 1), (1, 2), (2, 3), (2, 4), (4, 5), (5, 6), (2, 7), (7, 8), (8, 9)]
+    radii = [(0.165, 0.12), (0.155, 0.11), (0.19, 0.125), (0.07, 0.07), (0.075, 0.075), (0.062, 0.062), (0.06, 0.06),
+             (0.075, 0.075), (0.062, 0.062), (0.06, 0.06)]
+    parts.append(chain_obj(name + '_shirt', joints, edges, radii, vest and M['vest'] or shirt))
+    # forearms + hands (skin)
+    for s in ('L', 'R'):
+        sl = sl_L if s == 'L' else sl_R
+        hand_tip = lerp(P['elbow_' + s], P['hand_' + s], 1.18)
+        j = [sl, P['hand_' + s], hand_tip]
+        parts.append(chain_obj(f'{name}_arm_{s}', j, [(0, 1), (1, 2)], [(0.048, 0.048), (0.04, 0.03), (0.045, 0.028)], skin))
+    # neck + head
+    head_c = P['head']
+    neck_top = lerp(P['neck'], head_c, 0.55)
+    parts.append(chain_obj(name + '_neck', [P['neck'], neck_top], [(0, 1)], [(0.055, 0.055), (0.05, 0.05)], skin))
+    fwd = Vector(P.get('face', (0, 1, 0))).normalized()
+    head = sphere(name + '_head', 0.1, head_c, skin, scale=(0.95, 1.08, 1.18))
+    head.rotation_euler = (math.atan2(fwd.z, fwd.y) * -1 if fwd.z else 0, 0, 0)
+    parts.append(head)
+    nose = sphere(name + '_nose', 0.022, tuple(Vector(head_c) + fwd * 0.105 + Vector((0, 0, -0.01))), skin, scale=(0.8, 1.2, 1.3))
+    parts.append(nose)
+    for s in (-1, 1):
+        ear = sphere(f'{name}_ear{s}', 0.025, tuple(Vector(head_c) + Vector((s * 0.093, 0, -0.005))), skin, scale=(0.5, 1, 1.4))
+        parts.append(ear)
+    if cap:
+        c = sphere(name + '_cap', 0.108, tuple(Vector(head_c) + Vector((0, -0.005, 0.045))), M['cap'], scale=(1.0, 1.1, 0.75))
+        parts.append(c)
+        brim = box(name + '_brim', (0.17, 0.12, 0.012), tuple(Vector(head_c) + fwd * 0.12 + Vector((0, 0, 0.04))), M['cap'], bevel=0.02)
+        parts.append(brim)
+    else:
+        h = sphere(name + '_hair', 0.104, tuple(Vector(head_c) + Vector((0, -0.012, 0.035))), M['hair'], scale=(0.98, 1.08, 1.05))
+        parts.append(h)
+    # legs (pants): pelvis -> hips -> knees -> ankles
+    joints = [P['pelvis'], P['hip_L'], P['knee_L'], P['ankle_L'], P['hip_R'], P['knee_R'], P['ankle_R']]
+    edges = [(0, 1), (1, 2), (2, 3), (0, 4), (4, 5), (5, 6)]
+    radii = [(0.16, 0.115), (0.1, 0.1), (0.07, 0.07), (0.058, 0.058), (0.1, 0.1), (0.07, 0.07), (0.058, 0.058)]
+    parts.append(chain_obj(name + '_pants', joints, edges, radii, pants))
+    # shoes
+    for s in ('L', 'R'):
+        a = Vector(P['ankle_' + s])
+        f = Vector(P.get('foot_' + s, (0, 1, 0))).normalized()
+        sh = box(f'{name}_shoe_{s}', (0.11, 0.27, 0.09), tuple(a + f * 0.07 + Vector((0, 0, -0.04))), M['shoe'], bevel=0.035)
+        sh.rotation_euler = (0, 0, math.atan2(-f.x, f.y))
+        parts.append(sh)
+    # vest reflective stripes
+    if vest:
+        for dz in (-0.02, 0.1):
+            c = Vector(P['spine']).lerp(Vector(P['chest']), 0.5) + Vector((0, 0, dz))
+            s = box(f'{name}_stripe{dz}', (0.36, 0.27, 0.035), tuple(c), M['reflective'])
+            parts.append(s)
+    # carried parcel
+    if carry:
+        size, cpos = carry
+        parts.append(parcel(name + '_parcel', size, cpos, rotz=0.0))
+    # parent everything to an empty placed in the world
+    root = bpy.data.objects.new(name, None)
+    link(root)
+    for p in parts:
+        p.parent = root
+        # tape/label children of the carried parcel are separate objects – parent them too
+    for o in list(col.objects):
+        if o.name.startswith(name + '_parcel_') and o.parent is None:
+            o.parent = root
+    root.location = loc
+    root.rotation_euler = (0, 0, rotz)
+    return root
+
+def base_pose():
+    return dict(
+        pelvis=(0, 0, 0.98), spine=(0, 0, 1.17), chest=(0, 0, 1.36), neck=(0, 0, 1.52), head=(0, 0.01, 1.64),
+        sh_L=(-0.2, 0, 1.43), sh_R=(0.2, 0, 1.43),
+        elbow_L=(-0.24, 0, 1.15), elbow_R=(0.24, 0, 1.15), hand_L=(-0.25, 0.02, 0.9), hand_R=(0.25, 0.02, 0.9),
+        hip_L=(-0.1, 0, 0.93), hip_R=(0.1, 0, 0.93), knee_L=(-0.1, 0.02, 0.5), knee_R=(0.1, 0.02, 0.5),
+        ankle_L=(-0.1, 0, 0.09), ankle_R=(0.1, 0, 0.09),
+    )
+
+# 1) walking while carrying a parcel at chest height
+walk = base_pose()
+walk.update(pelvis=(0, 0.02, 0.97), spine=(0, 0.0, 1.16), chest=(0, -0.02, 1.35), neck=(0, 0.0, 1.5), head=(0, 0.03, 1.62),
+            elbow_L=(-0.23, 0.12, 1.16), elbow_R=(0.23, 0.12, 1.16), hand_L=(-0.21, 0.38, 1.12), hand_R=(0.21, 0.38, 1.12),
+            knee_L=(-0.1, 0.2, 0.52), ankle_L=(-0.1, 0.28, 0.1), knee_R=(0.1, -0.08, 0.5), ankle_R=(0.1, -0.3, 0.14))
+# 2) lifting a parcel up into the container
+lift = base_pose()
+lift.update(chest=(0, 0.03, 1.37), neck=(0, 0.05, 1.53), head=(0, 0.07, 1.66), face=(0, 1, 0.5),
+            elbow_L=(-0.22, 0.2, 1.52), elbow_R=(0.22, 0.2, 1.52), hand_L=(-0.2, 0.42, 1.74), hand_R=(0.2, 0.42, 1.74),
+            knee_L=(-0.11, 0.1, 0.5), ankle_L=(-0.11, 0.08, 0.09), knee_R=(0.11, -0.12, 0.5), ankle_R=(0.11, -0.3, 0.1))
+# 3) bending forward inside the container to take the parcel
+take = base_pose()
+take.update(pelvis=(0, -0.05, 0.92), spine=(0, 0.06, 1.1), chest=(0, 0.2, 1.27), neck=(0, 0.3, 1.38), head=(0, 0.38, 1.46),
+            face=(0, 1, -0.6), sh_L=(-0.2, 0.22, 1.33), sh_R=(0.2, 0.22, 1.33),
+            elbow_L=(-0.22, 0.42, 1.12), elbow_R=(0.22, 0.42, 1.12), hand_L=(-0.2, 0.62, 0.98), hand_R=(0.2, 0.62, 0.98),
+            hip_L=(-0.1, -0.05, 0.88), hip_R=(0.1, -0.05, 0.88), knee_L=(-0.11, 0.15, 0.48), knee_R=(0.11, 0.1, 0.47),
+            ankle_L=(-0.11, 0.05, 0.09), ankle_R=(0.11, -0.05, 0.09))
+# 4) bending to pick a parcel from the pallet
+pick = base_pose()
+pick.update(pelvis=(0, -0.1, 0.86), spine=(0, 0.02, 1.04), chest=(0, 0.18, 1.2), neck=(0, 0.3, 1.31), head=(0, 0.39, 1.38),
+            face=(0, 1, -0.8), sh_L=(-0.2, 0.2, 1.26), sh_R=(0.2, 0.2, 1.26),
+            elbow_L=(-0.24, 0.35, 1.02), elbow_R=(0.24, 0.35, 1.02), hand_L=(-0.25, 0.5, 0.86), hand_R=(0.25, 0.5, 0.86),
+            hip_L=(-0.11, -0.1, 0.83), hip_R=(0.11, -0.1, 0.83), knee_L=(-0.12, 0.15, 0.47), knee_R=(0.12, 0.12, 0.46),
+            ankle_L=(-0.12, 0.02, 0.09), ankle_R=(0.12, -0.02, 0.09))
+
+def rot_to(dx, dy):
+    """rotation (z) that turns the worker's +Y towards direction (dx, dy)"""
+    return math.atan2(-dx, dy)
+
+# worker standing on the ground at the open rear, lifting a parcel up to the container floor
+worker('w_lift', lift, (5.75, -0.35, 0), rot_to(-1, 0), M['shirt_navy'], M['pants'], M['skin'], cap=True, vest=True,
+       carry=((0.52, 0.44, 0.42), (0, 0.48, 1.9)))
+# worker inside the container taking it
+worker('w_take', take, (4.55, -0.3, CZ0), rot_to(1, 0), M['shirt_white'], M['pants2'], M['skin2'])
+# worker walking from the pallet with a parcel
+worker('w_walk', walk, (6.9, -1.75, 0), rot_to(-0.85, 0.5), M['shirt_orange'], M['pants'], M['skin2'], cap=False,
+       carry=((0.5, 0.42, 0.4), (0, 0.42, 1.14)))
+# worker picking from the pallet
+worker('w_pick', pick, (8.05, -1.35, 0), rot_to(0.1, 1), M['shirt_grey'], M['pants2'], M['skin'], cap=True, vest=True)
+# worker walking along the truck side towards the front (adds depth)
+worker('w_walk2', walk, (1.2, -2.6, 0), rot_to(-1, -0.15), M['shirt_navy'], M['pants2'], M['skin'], cap=True,
+       carry=((0.46, 0.4, 0.38), (0, 0.42, 1.14)))
+
+# ---------------------------------------------------------------- background: logistics sheds + poles
+box('shed1', (34, 16, 9), (2, 19, 4.5), M['shed'])
+box('shed1_roof', (34.6, 16.6, 0.4), (2, 19, 9.1), M['pole'])
+for i in range(6):
+    box(f'shutter_{i}', (3.6, 0.1, 4.6), (-12 + i * 5.4, 10.95, 2.3), M['shutter'])
+    box(f'shutter_lamp_{i}', (0.5, 0.25, 0.12), (-12 + i * 5.4, 10.85, 5.1), M['headlight'])
+box('shed2', (22, 14, 7), (-30, 26, 3.5), M['shed'])
+box('shed3', (26, 14, 8), (32, 30, 4), M['shed'])
+for x in (-18, 14, 26):
+    cylinder(f'pole_{x}', 0.12, 11, (x, 6, 5.5), M['pole'], verts=16)
+    box(f'pole_lamp_{x}', (0.9, 0.35, 0.18), (x - 0.4, 6, 11), M['headlight'])
+box('kerb', (60, 0.4, 0.15), (0, 8, 0.075), M['rail'])
+
+# ---------------------------------------------------------------- camera + render
+cam_data = bpy.data.cameras.new('cam')
+cam_data.lens = 24
+cam_data.dof.use_dof = True
+cam_data.dof.aperture_fstop = 5.6
+cam = bpy.data.objects.new('cam', cam_data)
+link(cam)
+cam.location = (9.7, -10.7, 0.85)
+target = Vector((1.4, 0.0, 4.6))
+direction = target - cam.location
+cam.rotation_euler = direction.to_track_quat('-Z', 'Y').to_euler()
+focus = bpy.data.objects.new('focus', None)
+link(focus)
+focus.location = (5.5, -0.6, 1.5)
+cam_data.dof.focus_object = focus
+scene.camera = cam
+
+r = scene.render
+r.engine = 'CYCLES'
+r.resolution_x, r.resolution_y = (1200, 675) if PREVIEW else (2560, 1440)
+r.resolution_percentage = 100
+r.image_settings.file_format = 'PNG'
+r.filepath = OUT
+scene.view_settings.view_transform = 'AgX'
+scene.view_settings.look = 'AgX - Punchy'
+scene.view_settings.exposure = -0.25
+c = scene.cycles
+c.samples = 24 if PREVIEW else 128
+c.use_denoising = True
+try:
+    c.denoiser = 'OPENIMAGEDENOISE'
+except Exception:
+    pass
+c.max_bounces = 6
+prefs = bpy.context.preferences.addons['cycles'].preferences
+try:
+    prefs.compute_device_type = 'METAL'
+    prefs.get_devices()
+    for d in prefs.devices:
+        d.use = True
+    c.device = 'GPU'
+except Exception as e:
+    print('GPU not available, using CPU:', e)
+
+if SAVE:
+    bpy.ops.wm.save_as_mainfile(filepath=SAVE)
+bpy.ops.render.render(write_still=True)
+print('WROTE', OUT)
