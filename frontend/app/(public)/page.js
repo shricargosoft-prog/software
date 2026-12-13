@@ -1,8 +1,8 @@
-import Image from 'next/image';
 import Link from 'next/link';
 import TrackForm from '@/components/TrackForm';
 import SiteLoader from '@/components/site/SiteLoader';
 import RevealText from '@/components/site/RevealText';
+import HeroVideo from '@/components/site/HeroVideo';
 import { COMPANY } from '@/lib/company';
 
 // Marks repeat visits (same browser session) before first paint so the loader is skipped without a flash
@@ -44,17 +44,11 @@ export default function HomePage() {
       <script dangerouslySetInnerHTML={{ __html: LOADER_SKIP }} />
       <SiteLoader />
 
-      {/* Hero: render of our truck being loaded (Blender), tinted orange, big name on top, docket box */}
+      {/* Hero: big name over the loading video, docket box in the bottom row */}
       <section className="sx-hero" id="track">
+        {/* Looping Blender render of our crew loading the truck, tinted orange by CSS */}
         <div className="sx-hero-media">
-          <Image
-            src="/hero/shree-truck-loading.jpg"
-            alt="Shree Express Cargo container truck being loaded with parcels by our team"
-            fill
-            priority
-            sizes="100vw"
-            className="sx-hero-img"
-          />
+          <HeroVideo />
         </div>
         <div className="sx-wrap sx-hero-inner">
           <p className="sx-hero-kicker">Courier &amp; Cargo</p>

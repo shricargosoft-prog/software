@@ -153,7 +153,7 @@ html[data-sx-loaded] .sx-loader { display: none; }
 }
 /* The render is turned grey and multiplied onto the orange: whites become brand orange, shadows go deep red-black */
 .sx-hero-media { position: absolute; inset: 0; z-index: -1; mix-blend-mode: multiply; }
-.sx-hero-img { object-fit: cover; object-position: 50% 100%; filter: grayscale(1) brightness(1.45) contrast(1.15); }
+.sx-hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; filter: grayscale(1) brightness(1.45) contrast(1.15); }
 /* soft orange veil above the picture: lifts the dark parts so the black type and labels stay readable */
 .sx-hero::after {
   content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none;

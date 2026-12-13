@@ -25,6 +25,8 @@ ASSETS = arg('--assets', os.path.dirname(os.path.abspath(__file__)))
 OUT = arg('--out', os.path.join(ASSETS, 'hero.png'))
 PREVIEW = '--preview' in argv
 SAVE = arg('--save')
+# animate_scene.py sets this to build only the static scene (no workers, no render)
+STATIC_ONLY = globals().get('BUILD_STATIC_ONLY', False)
 
 # ---------------------------------------------------------------- reset
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -419,14 +421,14 @@ box('pallet_top', (1.25, 1.05, 0.04), (PX, PY, 0.14), M['pallet'])
 for dy in (-0.45, 0, 0.45):
     box(f'pallet_block_{dy}', (1.25, 0.12, 0.1), (PX, PY + dy, 0.06), M['pallet'])
 for i in range(2):
-    for j in range(2):
-        for k in range(3 if (i + j) % 2 == 0 else 2):
+    for j in range(1 if STATIC_ONLY else 2):
+        for k in range(2 if STATIC_ONLY else (3 if (i + j) % 2 == 0 else 2)):
             parcel(f'stack_{i}_{j}_{k}', (0.58, 0.48, 0.46), (PX - 0.3 + i * 0.6, PY - 0.25 + j * 0.5, 0.39 + k * 0.47),
                    rotz=random.uniform(-0.08, 0.08))
 # a few loose parcels on the ground
-parcel('loose1', (0.5, 0.42, 0.4), (6.7, -2.1, 0.2), rotz=0.4)
-parcel('loose2', (0.42, 0.36, 0.34), (7.1, -2.55, 0.17), rotz=-0.3)
-parcel('loose3', (0.5, 0.42, 0.4), (6.75, -2.15, 0.61), rotz=0.25)
+parcel('loose1', (0.5, 0.42, 0.4), (9.05, -1.75, 0.2), rotz=0.4)
+parcel('loose2', (0.42, 0.36, 0.34), (9.5, -2.2, 0.17), rotz=-0.3)
+parcel('loose3', (0.5, 0.42, 0.4), (9.1, -1.8, 0.61), rotz=0.25)
 
 # ---------------------------------------------------------------- workers
 # Bodies are built from joint chains with the Skin modifier (then subdivided), dressed with
@@ -564,19 +566,22 @@ def rot_to(dx, dy):
     """rotation (z) that turns the worker's +Y towards direction (dx, dy)"""
     return math.atan2(-dx, dy)
 
-# worker standing on the ground at the open rear, lifting a parcel up to the container floor
-worker('w_lift', lift, (5.75, -0.35, 0), rot_to(-1, 0), M['shirt_navy'], M['pants'], M['skin'], cap=True, vest=True,
-       carry=((0.52, 0.44, 0.42), (0, 0.48, 1.9)))
-# worker inside the container taking it
-worker('w_take', take, (4.55, -0.3, CZ0), rot_to(1, 0), M['shirt_white'], M['pants2'], M['skin2'])
-# worker walking from the pallet with a parcel
-worker('w_walk', walk, (6.9, -1.75, 0), rot_to(-0.85, 0.5), M['shirt_orange'], M['pants'], M['skin2'], cap=False,
-       carry=((0.5, 0.42, 0.4), (0, 0.42, 1.14)))
-# worker picking from the pallet
-worker('w_pick', pick, (8.05, -1.35, 0), rot_to(0.1, 1), M['shirt_grey'], M['pants2'], M['skin'], cap=True, vest=True)
-# worker walking along the truck side towards the front (adds depth)
-worker('w_walk2', walk, (1.2, -2.6, 0), rot_to(-1, -0.15), M['shirt_navy'], M['pants2'], M['skin'], cap=True,
-       carry=((0.46, 0.4, 0.38), (0, 0.42, 1.14)))
+if STATIC_ONLY:
+    pass
+else:
+  # worker standing on the ground at the open rear, lifting a parcel up to the container floor
+  worker('w_lift', lift, (5.75, -0.35, 0), rot_to(-1, 0), M['shirt_navy'], M['pants'], M['skin'], cap=True, vest=True,
+         carry=((0.52, 0.44, 0.42), (0, 0.48, 1.9)))
+  # worker inside the container taking it
+  worker('w_take', take, (4.55, -0.3, CZ0), rot_to(1, 0), M['shirt_white'], M['pants2'], M['skin2'])
+  # worker walking from the pallet with a parcel
+  worker('w_walk', walk, (6.9, -1.75, 0), rot_to(-0.85, 0.5), M['shirt_orange'], M['pants'], M['skin2'], cap=False,
+         carry=((0.5, 0.42, 0.4), (0, 0.42, 1.14)))
+  # worker picking from the pallet
+  worker('w_pick', pick, (8.05, -1.35, 0), rot_to(0.1, 1), M['shirt_grey'], M['pants2'], M['skin'], cap=True, vest=True)
+  # worker walking along the truck side towards the front (adds depth)
+  worker('w_walk2', walk, (1.2, -2.6, 0), rot_to(-1, -0.15), M['shirt_navy'], M['pants2'], M['skin'], cap=True,
+         carry=((0.46, 0.4, 0.38), (0, 0.42, 1.14)))
 
 # ---------------------------------------------------------------- background: logistics sheds + poles
 box('shed1', (34, 16, 9), (2, 19, 4.5), M['shed'])
@@ -637,5 +642,6 @@ except Exception as e:
 
 if SAVE:
     bpy.ops.wm.save_as_mainfile(filepath=SAVE)
-bpy.ops.render.render(write_still=True)
-print('WROTE', OUT)
+if not STATIC_ONLY:
+    bpy.ops.render.render(write_still=True)
+    print('WROTE', OUT)
