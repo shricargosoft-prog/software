@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import Logo from '@/components/Logo';
 import TrackForm from '@/components/TrackForm';
+import { ensureTabLogin } from '@/lib/tab-session';
 
 const NAV = [
   { href: '/#services', label: 'Services' },
@@ -25,12 +26,17 @@ const SearchIcon = () => (
 );
 
 // Floating pill header: logo · nav · Track (popover with docket box) · Login. Mobile: full-screen menu.
-export default function SiteHeader({ loggedIn = false }) {
+export default function SiteHeader({ loggedIn: hasCookie = false }) {
   const pathname = usePathname();
   const [trackOpen, setTrackOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const trackRef = useRef(null);
+  // The cookie alone is not enough: the login must belong to an open tab (see lib/tab-session.js)
+  const [loggedIn, setLoggedIn] = useState(false);
+  useEffect(() => {
+    if (hasCookie) ensureTabLogin().then(setLoggedIn);
+  }, [hasCookie]);
 
   // Close everything on page change
   useEffect(() => { setTrackOpen(false); setMenuOpen(false); }, [pathname]);

@@ -6,9 +6,11 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { browserSupportsWebAuthn, loginWithPasskey, passkeyErrorMessage } from '@/lib/passkey';
 import { LOGIN_TYPES, homeFor } from '@/lib/roles';
+import { markTabLoggedIn } from '@/lib/tab-session';
 
 // After login go back to the page the user wanted (only paths on this site), else their home page
 function goNext(role) {
+  markTabLoggedIn(); // login stays while this tab is open (survives refresh, not closing the tab)
   const next = new URLSearchParams(window.location.search).get('next');
   window.location.href = next && next.startsWith('/') && !next.startsWith('//') ? next : homeFor(role);
 }

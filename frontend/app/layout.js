@@ -1,4 +1,5 @@
 import { COMPANY } from '@/lib/company';
+import TabSessionListener from '@/components/TabSessionListener';
 import './globals.css';
 
 export const metadata = {
@@ -17,7 +18,10 @@ export const viewport = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body>{children}</body>
+      <body>
+        <TabSessionListener />
+        {children}
+      </body>
     </html>
   );
 }

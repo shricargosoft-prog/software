@@ -35,8 +35,9 @@ function readToken(req) {
   return null;
 }
 
-function cookieOptions(expires) {
-  return { httpOnly: true, sameSite: 'lax', secure: config.cookieSecure, path: '/', ...(expires ? { expires } : {}) };
+// Browser-session cookie (no expiry): closing the browser forgets the login
+function cookieOptions() {
+  return { httpOnly: true, sameSite: 'lax', secure: config.cookieSecure, path: '/' };
 }
 
 export async function createSession(req, res, user) {
@@ -45,7 +46,8 @@ export async function createSession(req, res, user) {
   await prisma.session.create({
     data: { id: sha256(token), userId: user.id, expiresAt, userAgent: req.get('user-agent')?.slice(0, 300) },
   });
-  res.cookie(SESSION_COOKIE, token, cookieOptions(expiresAt));
+  // No expiry on the cookie: the browser forgets it when it is closed (the DB session still ends after SESSION_HOURS)
+  res.cookie(SESSION_COOKIE, token, cookieOptions());
 }
 
 export async function destroySession(req, res) {

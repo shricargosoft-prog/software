@@ -7,6 +7,7 @@ import Icon from '@/components/Icon';
 import Logo from '@/components/Logo';
 import { api } from '@/lib/api';
 import { ROLE_LABEL, homeFor } from '@/lib/roles';
+import { clearTabLogin, ensureTabLogin } from '@/lib/tab-session';
 
 const AuthContext = createContext(null);
 export const useAuth = () => useContext(AuthContext);
@@ -57,14 +58,20 @@ export default function AuthProvider({ children }) {
     }
   }, []);
 
+  // Login lasts only while the tab is open: a tab opened fresh (after closing the old one) logs out first
   useEffect(() => {
-    refresh();
+    (async () => {
+      if (await ensureTabLogin()) return refresh();
+      await api('/auth/logout', { method: 'POST', body: '{}' }).catch(() => {});
+      window.location.href = `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+    })();
   }, [refresh]);
 
   // Close the mobile menu after moving to another page
   useEffect(() => setMenuOpen(false), [pathname]);
 
   async function logout() {
+    clearTabLogin();
     await api('/auth/logout', { method: 'POST', body: '{}' }).catch(() => {});
     window.location.href = '/login';
   }
