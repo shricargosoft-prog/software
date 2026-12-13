@@ -1,0 +1,27 @@
+import { Router } from 'express';
+import { requireRole } from '../auth/session.js';
+import { getSettings, lastUpdatedAt, updateSettings, validateSettings } from './settings.service.js';
+
+export const settingsRouter = Router();
+
+// Admin and branch logins (the booking form needs these for live totals)
+settingsRouter.get('/', requireRole('ADMIN', 'BRANCH'), async (_req, res) => {
+  res.json(await getSettings());
+});
+
+// Admin screen: settings + when they were last changed
+settingsRouter.get('/admin', requireRole('ADMIN'), async (_req, res) => {
+  res.json({ settings: await getSettings(), updatedAt: await lastUpdatedAt() });
+});
+
+// Admin only: change one or more settings
+settingsRouter.put('/', requireRole('ADMIN'), async (req, res) => {
+  const { errors, values } = validateSettings(req.body);
+  if (Object.keys(errors).length) {
+    return res.status(400).json({ error: 'Please fix the highlighted fields', fields: errors });
+  }
+  if (!Object.keys(values).length) return res.status(400).json({ error: 'Nothing to save' });
+  const settings = await updateSettings(values);
+  console.log(`[settings] changed by ${req.user.email}:`, values);
+  res.json({ settings, updatedAt: await lastUpdatedAt() });
+});

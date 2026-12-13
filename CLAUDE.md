@@ -1,0 +1,90 @@
+# Shree Express Cargo – courier software (single source of truth)
+
+Company: **Shree Express Cargo**. Main hub branch: **Ahmedabad, Gujarat**.
+Stack (keep): Next.js App Router, plain JS (`frontend/`) · Node.js + Express 5, ESM (`backend/`) · PostgreSQL + Prisma 6.
+Hosting later: Hostinger KVM 2 VPS (PM2, nginx, HTTPS). Live demo now on Vercel (two projects: `backend/` as one serverless function via `backend/api/index.js`, `frontend/`; Neon Postgres) — steps in README. Keep `frontend/public/models/` ready for Blender/Three.js 3D, but do NOT add 3D yet.
+
+## How to work
+- Build in phases (bottom of this file), one at a time. After each phase explain in simple Hinglish how to run and test it.
+- Make smart decisions yourself; ask the user only for decisions that are hard to undo.
+- Clean, fast, professional design; works on desktop and mobile; installable as a PWA (`app/manifest.js` + icons).
+- Do NOT build: e-way bill portal integration (only store numbers), WhatsApp notifications, 3D models.
+
+## Code conventions
+- Backend modules: `backend/src/modules/<name>/` (routes, service, validation); register in `backend/src/app.js`.
+- Schema `backend/prisma/schema.prisma`; migrations via `npm run db:migrate --prefix backend`.
+- `backend/src/lib/calc.js` and `frontend/lib/calc.js` must stay identical (a test checks). The server always recalculates totals.
+- State names exist in `frontend/lib/india-locations.js` and `backend/src/lib/india-states.js`; a test keeps them in sync.
+- Company name/hub/contact details: `backend/src/lib/company.js` and `frontend/lib/company.js`.
+- Admin-changeable values live in the `settings` table, never hard-coded.
+- Money words: Revenue = `total_charge` (before GST); Profit = revenue − `expenses`; cancelled bookings never counted. Reports SQL lives in `backend/src/modules/reports/reports.service.js`; branch scope via `scopeBranchId()` in `backend/src/lib/period.js` (branch login = own branch only).
+- Charts: hand-made SVG in `frontend/components/charts/` (colours `--series-1..3` validated for colour-blind safety); every chart has a legend, tooltip and a table view.
+- Forms must work with keyboard + barcode/QR scanner gun (types value + Enter). Enter = next field; Ctrl/Cmd+S = save.
+- Roles: `ADMIN` (one), `BRANCH` (`users.branchId`, one per branch), `PARTY` (`users.partyId`; UI calls it "Client"). `/login` chooser → `/login/admin|branch|client`; the API rejects a login on the wrong type (`loginAs`). Bookings get `branchId` from `bookingBranchFor(user)` (branch → own, admin → hub); GST compares the destination with that branch's state. Branch users may only read their own branch's data.
+- Auth: DB sessions in httpOnly cookie `sec_session`; passkeys via @simplewebauthn; OTP mail via SMTP (printed in terminal when SMTP is unset). Protect API routes with `requireAuth` / `requireRole(...)`. Public pages are listed in `frontend/proxy.js`.
+- Route groups: `frontend/app/(public)/` = website, tracking, login (no auth); `frontend/app/(app)/` = logged-in software.
+- Public tracking shows only status history, places and dates — never names, phones, addresses or amounts.
+- Seeded test logins are for local testing only: remind the user to change them before any VPS deploy; force a password change before going live.
+- Testing against the local DB: create rows with a `ZZTEST` prefix and delete only those; never truncate tables or delete all sessions (the user tests in the same DB).
+- Tests: `npm test` (node:test, backend). Frontend check: `npm run build --prefix frontend`.
+
+## Full plan
+
+### 1. Public website (no login)
+Home page: hero, services, about, branches, contact (lorem ipsum for now). **Track Shipment** box at the top: docket number → full status history, no login. Walk-in cash customers only track, never log in. **Login** button top right.
+
+### 2. Login and roles
+Login page offers **Admin**, **Branch**, **Party**.
+- Admin: exactly ONE account, full access.
+- Branch: one login per branch (admin creates), limited to own branch.
+- Party: one login per account customer, sees only its own data (read-only).
+Security: DB sessions + secure httpOnly cookie (admin can log out/block any user instantly); passkeys (Touch ID / phone fingerprint / Face ID); password reset by email OTP (Hostinger SMTP; terminal in local). Test logins for all three types listed in README.md; force password change before going live.
+
+### 3. Permissions
+- Admin: everything (branches, parties, bookings, tracking, manifests, POD, billing, rates, settings, users, reports).
+- Branch: own branch only — Cash + Account Booking, own parties, bookings, manifests, POD, tracking. Cannot change settings, rate cards, GST, other branches' data or users. Cannot delete bookings (requests cancel; admin approves).
+- Party: own shipments, bills, reports (read-only).
+
+### 4. Rates and freight
+No freight rate in Settings (the single `freight_rate` setting is replaced in phase 3). **Rate cards** (₹/kg, state-wise) on an admin "Rate Card" page: a **default** card (Cash Booking) and optional per-party cards (else default). Freight = chargeable weight × destination-state rate. Freight and fuel are automatic and locked; admin can override one booking with a reason (logged).
+
+### 5. Weight logic (Cash + Account Booking)
+Actual weight by hand; box rows L×W×H cm + qty (add/remove); volumetric per box = L×W×H ÷ 27000 × 6, total = sum; chargeable = higher of actual/volumetric, rounded UP to next 0.5 kg. 27000, 6, rounding step are admin settings.
+
+### 6. Cash Booking (walk-in)
+Order: Docket No. (scanner; cursor starts here; warn on duplicate) · Date (today) · Destination State → City (searchable) · Sender Name, Sender Phone · Receiver Name, Receiver Phone, Receiver Address · Invoice Bill No. · Invoice Amount · E-way Bill Numbers (optional, multiple, scannable) · Total Boxes · Actual Weight, Box Dimensions, Volumetric + Chargeable (auto) · Charges: Freight (auto, locked), Fuel (auto, % setting, default 10), Docket (manual), **To Pay** checkbox (show "TO PAY" clearly) · Totals live: Total Charge, GST (same state as booking branch → CGST 9 + SGST 9, else IGST 18; rate is a setting), Grand Total. Save → print docket/label **with barcode**, clear form, cursor back on Docket.
+
+### 7. Account Holders (parties)
+Business customers billed monthly. Admin (and branch for its own) add/edit/deactivate. Fields: party name, contact person, phone, email, GST number, billing address, branch, credit limit, own rate card, login.
+
+### 8. Account Booking
+Same as Cash Booking plus: **Party Name** at top (searchable); rates from the party's rate card; no cash — added to party account; extra manual charges on the bill: **Handling**, **ODA** (out of delivery area), **Repeat Delivery** (also addable later from the shipment page).
+
+### 9. Operations
+Outward Manifest (scan dockets out to another branch/hub; print/export) · Inward Manifest (receiving branch scans in; missing/extra highlighted) · Out for Delivery + Delivered by scan · Delivery attempt failed with reason; re-attempt auto-adds Repeat Delivery Charge for parties · POD image upload/scan per docket · Tracking history: booked → outward → inward → out for delivery → delivered (date, time, branch) · **Scanner Test** in settings.
+
+### 10. Billing
+Monthly GST invoice per party (account bookings + extra charges), printable PDF · **Generate Bill** (till date, one click) · payment entry, outstanding per party · **CA Export** (invoices + GST summary to Excel/CSV) · printable cash receipts.
+
+### 11. Dashboards (real-time via WebSockets)
+Admin: today/month bookings, parcels, revenue, profit, cash vs account; daily/monthly trend charts; branch-wise and party-wise; drill into branch → parties/bookings/deliveries and party → shipments/tracking/bills/outstanding; alerts for pending deliveries, failed attempts, missing POD. Branch: same, own data. Party (own sidebar): My Shipments (live tracking), month parcels/amount, charts, monthly bill, total till date, outstanding, Generate Bill, download invoices.
+
+### 12. Automatic emails (no WhatsApp)
+Invoice email to parties, POD email on delivery, daily summary to admin (Hostinger SMTP; terminal in local).
+
+### 13. Reliability
+PM2 auto-restart · daily DB backup + copy to Google Drive · "Report Problem" button that emails error details to the owner · activity log (who created/edited/cancelled what, when).
+
+## Build phases
+1. ✅ Rename to Shree Express Cargo + public website with tracking (+ PWA install)
+2. ✅ Three-type login (Admin/Branch/Party), roles and permissions
+3. Rate Card page + update Cash Booking (new fields, freight/fuel from rate card, barcode label)
+4. Account Holders + Account Booking (core done early: clients with details, Account Booking with Handling/ODA; still to do: per-party rate card, Repeat Delivery charge)
+5. Manifests, delivery status, failed attempts, POD
+6. Billing: monthly invoice, Generate Bill, payments, CA export
+7. Dashboards (admin, branch, party) with real-time updates and charts (done early without real-time: dashboard, Revenue, Expenses, Clients history, Booking History; still to do: WebSocket live updates)
+8. Emails, backups, Report Problem, activity log
+9. Final review, then Hostinger VPS deployment steps
+
+## Already built before this plan (to be updated by the phases above)
+Cash Booking (scanner docket, state→city, dimensions, auto freight/fuel from a single `freight_rate`, multiple e-way bills, To Pay, GST, print) · Login (email+password, passkeys, OTP reset) · Settings screen (admin) · Users screen (admin).

@@ -1,0 +1,128 @@
+import { Prisma } from '@prisma/client';
+import { prisma } from '../../db.js';
+import { calculateBooking } from '../../lib/calc.js';
+import { getSettings } from '../settings/settings.service.js';
+import { bookingBranchFor } from '../branches/branches.service.js';
+
+export class DuplicateDocketError extends Error {}
+
+// e.g. no freight rate set for the destination state
+export class BookingFieldError extends Error {
+  constructor(fields) {
+    super(Object.values(fields)[0]);
+    this.fields = fields;
+  }
+}
+
+export async function docketExists(docketNumber) {
+  const found = await prisma.booking.findUnique({ where: { docketNumber }, select: { id: true } });
+  return Boolean(found);
+}
+
+// Totals are always recalculated here on the server — the browser's numbers
+// are only for display.
+export function createCashBooking(data, user) {
+  return createBooking(data, user, 'CASH');
+}
+
+// Account booking: billed to a client (party) monthly. A branch can book only
+// for its own clients; the admin for any active client.
+export async function createAccountBooking(data, user) {
+  const party = await prisma.party.findUnique({ where: { id: data.partyId } });
+  if (!party || (user.role === 'BRANCH' && party.branchId !== user.branch?.id)) {
+    throw new BookingFieldError({ partyId: 'Client not found' });
+  }
+  if (!party.isActive) throw new BookingFieldError({ partyId: 'This client is deactivated' });
+  return createBooking(data, user, 'ACCOUNT', party);
+}
+
+async function createBooking(data, user, bookingType, party = null) {
+  const userId = user.id;
+  const branch = await bookingBranchFor(user);
+  if (!branch) throw new BookingFieldError({ branch: 'Your login is not linked to a branch' });
+  // GST: same state as the booking branch -> CGST + SGST, otherwise IGST
+  const settings = { ...(await getSettings()), branchState: branch.state };
+  const calc = calculateBooking(data, settings);
+  if (calc.ratePerKg === null) {
+    throw new BookingFieldError({
+      freightRate: 'Freight rate (₹ per kg) is not set yet. Ask the admin to set it in Settings.',
+    });
+  }
+
+  try {
+    return await prisma.booking.create({
+      data: {
+        bookingType,
+        partyId: party?.id ?? null,
+        createdById: userId,
+        branchId: branch.id,
+        docketNumber: data.docketNumber,
+        bookingDate: new Date(`${data.bookingDate}T00:00:00Z`),
+        originState: branch.state,
+        destState: data.destState,
+        destCity: data.destCity,
+        senderName: data.senderName,
+        receiverName: data.receiverName,
+        invoiceNumber: data.invoiceNumber,
+        invoiceAmount: data.invoiceAmount,
+        totalBoxes: data.totalBoxes,
+        actualWeight: calc.actualWeight,
+        volumetricWeight: calc.volumetricWeight,
+        chargeableWeight: calc.chargeableWeight,
+        freightCharge: calc.freightCharge,
+        fuelCharge: calc.fuelCharge,
+        docketCharge: calc.docketCharge,
+        handlingCharge: calc.handlingCharge,
+        odaCharge: calc.odaCharge,
+        totalCharge: calc.totalCharge,
+        toPay: bookingType === 'CASH' && data.toPay,
+        gstType: calc.gstType,
+        gstRate: calc.gstRate,
+        cgstAmount: calc.cgstAmount,
+        sgstAmount: calc.sgstAmount,
+        igstAmount: calc.igstAmount,
+        gstAmount: calc.gstAmount,
+        grandTotal: calc.grandTotal,
+        volDivisor: Math.round(settings.volumetricDivisor),
+        volMultiplier: settings.volumetricMultiplier,
+        weightRoundStep: calc.weightRoundStep,
+        ratePerKg: calc.ratePerKg,
+        fuelPercent: calc.fuelPercent,
+        ewayBills: { create: data.ewayBills.map((ewayBillNumber) => ({ ewayBillNumber })) },
+        currentStatus: 'BOOKED',
+        trackingEvents: {
+          create: { status: 'BOOKED', location: `${branch.city}, ${branch.state}`, createdById: userId },
+        },
+        dimensions: {
+          create: calc.dimensions.map((d) => ({
+            lengthCm: d.length,
+            widthCm: d.width,
+            heightCm: d.height,
+            quantity: d.quantity,
+            volumetricWeight: d.rowTotal,
+          })),
+        },
+      },
+      include: { dimensions: true, ewayBills: true, party: { select: { id: true, name: true } } },
+    });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      throw new DuplicateDocketError(`Docket ${data.docketNumber} already exists`);
+    }
+    throw err;
+  }
+}
+
+// Branch logins only see their own branch's bookings
+export async function getBooking(id, user) {
+  return prisma.booking.findFirst({
+    where: { id, ...(user.role === 'BRANCH' ? { branchId: user.branch?.id ?? -1 } : {}) },
+    include: {
+      dimensions: { orderBy: { id: 'asc' } },
+      ewayBills: { orderBy: { id: 'asc' } },
+      createdBy: { select: { name: true } },
+      branch: { select: { name: true, city: true, state: true, phone: true } },
+      party: { select: { id: true, name: true, gstNumber: true, phone: true, address: true } },
+    },
+  });
+}

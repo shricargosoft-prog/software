@@ -1,0 +1,732 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import Combobox from './Combobox';
+import { useAuth } from './AuthProvider';
+import { STATES, citiesOf } from '@/lib/india-locations';
+import { DEFAULT_SETTINGS, boxVolumetricWeight, calculateBooking, isFilledDimension, round2, toNum } from '@/lib/calc';
+import { api, formatINR, formatKg, todayLocal } from '@/lib/api';
+
+let keySeq = 0;
+const emptyDim = () => ({ key: ++keySeq, length: '', width: '', height: '', quantity: '1' });
+
+const emptyForm = (keep = {}) => ({
+  partyId: keep.partyId || '',
+  partyLabel: keep.partyLabel || '',
+  handlingCharge: '',
+  odaCharge: '',
+  docketNumber: '',
+  bookingDate: todayLocal(),
+  destState: '',
+  destCity: '',
+  senderName: keep.senderName || '',
+  receiverName: '',
+  invoiceNumber: '',
+  invoiceAmount: '',
+  totalBoxes: '',
+  actualWeight: '',
+  dimensions: [emptyDim()],
+  docketCharge: '',
+  ewayBills: [],
+  ewayInput: '',
+  toPay: false,
+});
+
+// Field order, used to focus the first field with an error
+const FIELD_ORDER = ['partyId', 'docketNumber', 'bookingDate', 'destState', 'destCity', 'senderName', 'receiverName', 'invoiceNumber', 'invoiceAmount', 'totalBoxes', 'actualWeight'];
+
+function validate(f, isAccount) {
+  const e = {};
+  if (isAccount && !f.partyId) e.partyId = 'Select a client';
+  if (!f.docketNumber.trim()) e.docketNumber = 'Docket number is required';
+  if (!f.bookingDate) e.bookingDate = 'Date is required';
+  if (!f.destState) e.destState = 'Select a state';
+  if (!f.destCity.trim()) e.destCity = 'Select a city';
+  if (!f.senderName.trim()) e.senderName = 'Sender name is required';
+  if (!f.receiverName.trim()) e.receiverName = 'Receiver name is required';
+  if (f.totalBoxes === '') e.totalBoxes = 'Total boxes is required';
+  else if (!Number.isInteger(Number(f.totalBoxes)) || Number(f.totalBoxes) < 1) e.totalBoxes = 'Enter a whole number, 1 or more';
+  if (f.actualWeight === '') e.actualWeight = 'Actual weight is required';
+  else if (!(toNum(f.actualWeight) > 0)) e.actualWeight = 'Must be more than 0';
+  for (const k of ['invoiceAmount', 'docketCharge', 'handlingCharge', 'odaCharge']) {
+    if (f[k] !== '' && !(Number(f[k]) >= 0)) e[k] = 'Must be 0 or more';
+  }
+  f.dimensions.forEach((d, i) => {
+    const vals = [d.length, d.width, d.height];
+    if (vals.every((v) => v === '')) return;
+    if (!isFilledDimension(d)) e[`dimensions.${i}`] = `Row ${i + 1}: enter length, width and height`;
+    else if (d.quantity !== '' && (!Number.isInteger(Number(d.quantity)) || Number(d.quantity) < 1)) e[`dimensions.${i}`] = `Row ${i + 1}: quantity must be 1 or more`;
+  });
+  return e;
+}
+
+// E-way bill number = 12 digits. A scanned QR may contain more text,
+// so we take the first 12-digit number in it.
+function extractEwayBill(raw) {
+  const text = String(raw || '').trim();
+  const compact = text.replace(/\s+/g, '');
+  if (/^\d{12}$/.test(compact)) return compact;
+  const m = text.match(/(?<!\d)\d{12}(?!\d)/);
+  return m ? m[0] : null;
+}
+
+function fieldElementId(key) {
+  const m = key.match(/^dimensions\.(\d+)/);
+  if (key === 'ewayBills') return 'f-ewayInput';
+  return m ? `f-dim-${m[1]}-length` : `f-${key}`;
+}
+
+// Stops the mouse wheel from changing number fields by accident
+const noWheel = (e) => e.currentTarget.blur();
+
+// Client names for the dropdown; the admin also sees the branch code
+function partyLabels(parties, withBranch) {
+  const seen = {};
+  return parties.map((p) => {
+    let label = withBranch ? `${p.name} (${p.branch.code})` : p.name;
+    if (seen[label]) label = `${label} #${p.id}`;
+    seen[label] = true;
+    return { id: p.id, name: p.name, label };
+  });
+}
+
+// mode "cash" = walk-in Cash Booking, "account" = Account Booking for a client (billed monthly)
+export default function CashBookingForm({ mode = 'cash' }) {
+  const isAccount = mode === 'account';
+  const { user, bookingBranch } = useAuth();
+  const [form, setForm] = useState(emptyForm);
+  const [parties, setParties] = useState([]);
+  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const [settingsError, setSettingsError] = useState('');
+  const [errors, setErrors] = useState({});
+  const [docketCheck, setDocketCheck] = useState({ value: '', status: 'idle' });
+  const [message, setMessage] = useState(null);
+  const [lastSaved, setLastSaved] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+
+  const formRef = useRef(null);
+  const docketRef = useRef(null);
+  const partyRef = useRef(null);
+  const stateRef = useRef(null);
+  const cityRef = useRef(null);
+  const saveRef = useRef(null);
+
+  // Account booking: load clients; ?party=ID preselects one
+  useEffect(() => {
+    if (!isAccount) return;
+    api('/parties?active=1')
+      .then((r) => {
+        const list = partyLabels(r.parties, user.role === 'ADMIN');
+        setParties(list);
+        const wanted = Number(new URLSearchParams(window.location.search).get('party'));
+        const pre = list.find((p) => p.id === wanted);
+        if (pre) {
+          setForm((f) => ({ ...f, partyId: pre.id, partyLabel: pre.label, senderName: f.senderName || pre.name }));
+          setTimeout(() => docketRef.current?.focus(), 0);
+        }
+      })
+      .catch((err) => setMessage({ type: 'error', text: `Could not load clients (${err.message})` }));
+  }, [isAccount, user.role]);
+
+  useEffect(() => {
+    (isAccount ? partyRef : docketRef).current?.focus();
+    const load = () =>
+      api('/settings')
+        .then((s) => {
+          setSettings(s);
+          setSettingsError('');
+        })
+        .catch((err) => setSettingsError(`Could not load settings (${err.message}). Using default values.`));
+    load();
+    // Pick up settings changed by the admin when this tab becomes active again
+    const onVisible = () => document.visibilityState === 'visible' && load();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
+
+  // GST compares the destination with the booking branch's state
+  const branchState = bookingBranch?.state || settings.branchState;
+  const calc = useMemo(() => calculateBooking(form, { ...settings, branchState }), [form, settings, branchState]);
+  const cities = useMemo(() => citiesOf(form.destState), [form.destState]);
+
+  function update(field, value) {
+    setForm((f) => ({ ...f, [field]: value }));
+    if (errors[field]) setErrors(({ [field]: _removed, ...rest }) => rest);
+  }
+
+  function updateDim(index, field, value) {
+    setForm((f) => ({ ...f, dimensions: f.dimensions.map((d, i) => (i === index ? { ...d, [field]: value } : d)) }));
+    const k = `dimensions.${index}`;
+    if (errors[k]) setErrors(({ [k]: _removed, ...rest }) => rest);
+  }
+
+  function addDim() {
+    setForm((f) => ({ ...f, dimensions: [...f.dimensions, emptyDim()] }));
+    const next = form.dimensions.length;
+    setTimeout(() => document.getElementById(`f-dim-${next}-length`)?.focus(), 0);
+  }
+
+  function removeDim(index) {
+    setForm((f) => ({
+      ...f,
+      dimensions: f.dimensions.length === 1 ? [emptyDim()] : f.dimensions.filter((_, i) => i !== index),
+    }));
+    // Row errors are index-based, so clear them after a row is removed
+    setErrors(({ ...rest }) => Object.fromEntries(Object.entries(rest).filter(([k]) => !k.startsWith('dimensions.'))));
+  }
+
+  // Move focus to the next field (in page order) marked with data-nav
+  function focusNext(fromEl) {
+    setTimeout(() => {
+      const els = Array.from(formRef.current?.querySelectorAll('[data-nav]') || []).filter((el) => !el.disabled);
+      const next = els[els.indexOf(fromEl) + 1] || saveRef.current;
+      next?.focus();
+      if (next?.select && next.type !== 'date') next.select();
+    }, 0);
+  }
+
+  async function checkDocket(raw) {
+    const docket = raw.trim();
+    if (!docket) return setDocketCheck({ value: '', status: 'idle' });
+    setDocketCheck({ value: docket, status: 'checking' });
+    try {
+      const r = await api(`/bookings/check-docket?docket=${encodeURIComponent(docket)}`);
+      setDocketCheck((cur) => (cur.value === docket ? { value: docket, status: r.exists ? 'exists' : 'ok' } : cur));
+    } catch {
+      setDocketCheck((cur) => (cur.value === docket ? { value: docket, status: 'error' } : cur));
+    }
+  }
+
+  // Adds the typed/scanned e-way bill. Returns false if it is not valid.
+  function addEwayBill() {
+    const raw = form.ewayInput.trim();
+    if (!raw) return true;
+    const number = extractEwayBill(raw);
+    if (!number) {
+      setErrors((e) => ({ ...e, ewayBills: 'E-way bill number must be 12 digits' }));
+      return false;
+    }
+    if (form.ewayBills.includes(number)) {
+      setErrors((e) => ({ ...e, ewayBills: `E-way bill ${number} is already added` }));
+      setForm((f) => ({ ...f, ewayInput: '' }));
+      return false;
+    }
+    setForm((f) => ({ ...f, ewayBills: [...f.ewayBills, number], ewayInput: '' }));
+    setErrors(({ ewayBills: _removed, ...rest }) => rest);
+    return true;
+  }
+
+  function removeEwayBill(number) {
+    setForm((f) => ({ ...f, ewayBills: f.ewayBills.filter((n) => n !== number) }));
+  }
+
+  function focusFirstError(errs) {
+    const keys = Object.keys(errs);
+    const first = FIELD_ORDER.find((k) => keys.includes(k)) || keys[0];
+    if (first) document.getElementById(fieldElementId(first))?.focus();
+  }
+
+  async function save() {
+    if (savingRef.current) return;
+    const errs = validate(form, isAccount);
+    if (calc.ratePerKg === null) {
+      setMessage({ type: 'error', text: 'Freight rate (₹ per kg) is not set yet. Ask the admin to set it in Settings.' });
+      return;
+    }
+    // An e-way bill typed but not yet added is included automatically
+    let ewayBills = form.ewayBills;
+    if (form.ewayInput.trim()) {
+      const n = extractEwayBill(form.ewayInput);
+      if (!n) errs.ewayBills = 'E-way bill number must be 12 digits (or clear the box)';
+      else if (!ewayBills.includes(n)) ewayBills = [...ewayBills, n];
+    }
+    setErrors(errs);
+    if (Object.keys(errs).length) {
+      setMessage({ type: 'error', text: 'Please fill the required fields marked in red.' });
+      focusFirstError(errs);
+      return;
+    }
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      const { ewayInput: _input, partyLabel: _label, ...rest } = form;
+      const payload = { ...rest, ewayBills, dimensions: form.dimensions.map(({ key: _key, ...d }) => d) };
+      if (!isAccount) {
+        delete payload.partyId;
+        delete payload.handlingCharge;
+        delete payload.odaCharge;
+      }
+      const { booking } = await api(`/bookings/${mode}`, { method: 'POST', body: JSON.stringify(payload) });
+      setLastSaved(booking);
+      // Account booking: keep the same client for the next docket
+      setForm(isAccount ? emptyForm({ partyId: form.partyId, partyLabel: form.partyLabel, senderName: form.senderName }) : emptyForm());
+      setErrors({});
+      setDocketCheck({ value: '', status: 'idle' });
+      setMessage(null);
+      setTimeout(() => docketRef.current?.focus(), 0);
+    } catch (err) {
+      setErrors(err.fields || {});
+      setMessage({ type: 'error', text: err.message });
+      if (err.status === 409) {
+        setDocketCheck({ value: form.docketNumber.trim(), status: 'exists' });
+        docketRef.current?.focus();
+        docketRef.current?.select();
+      } else {
+        focusFirstError(err.fields || {});
+      }
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  }
+
+  function onFormKeyDown(e) {
+    // Ctrl+S / Cmd+S or Ctrl+Enter = Save
+    if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S' || e.key === 'Enter')) {
+      e.preventDefault();
+      save();
+      return;
+    }
+    // Enter = go to next field (instead of submitting the form)
+    if (e.key === 'Enter' && !e.defaultPrevented && e.target.tagName === 'INPUT') {
+      e.preventDefault();
+      focusNext(e.target);
+    }
+  }
+
+  // Docket: the scanner gun types the code and presses Enter
+  function onDocketKeyDown(e) {
+    if (e.key !== 'Enter' || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    if (!form.docketNumber.trim()) return;
+    checkDocket(form.docketNumber);
+    focusNext(e.target);
+  }
+
+  const err = (k) => (errors[k] ? <span className="field-error">{errors[k]}</span> : null);
+  const cls = (k) => (errors[k] ? 'invalid' : undefined);
+  const docketExists = docketCheck.status === 'exists' && docketCheck.value === form.docketNumber.trim();
+  const boxMismatch = calc.dimensionBoxes > 0 && form.totalBoxes !== '' && calc.dimensionBoxes !== Number(form.totalBoxes);
+
+  return (
+    <form
+      ref={formRef}
+      className="booking"
+      noValidate
+      onKeyDown={onFormKeyDown}
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+    >
+      <div className="booking-main">
+        {settingsError && <div className="alert warn">{settingsError}</div>}
+
+        {lastSaved && (
+          <div className="alert success" role="status">
+            Saved docket <b>{lastSaved.docketNumber}</b> — Grand Total {formatINR(lastSaved.grandTotal)}{' '}
+            {lastSaved.bookingType === 'ACCOUNT' ? (
+              <span className="badge account">ACCOUNT · {lastSaved.party?.name}</span>
+            ) : lastSaved.toPay ? (
+              <span className="badge topay">TO PAY</span>
+            ) : (
+              <span className="badge paid">PAID (CASH)</span>
+            )}{' '}
+            <a href={`/bookings/${lastSaved.id}/print`} target="_blank" rel="noreferrer">Print docket</a>
+          </div>
+        )}
+        {message && <div className={`alert ${message.type}`} role="alert">{message.text}</div>}
+
+        {/* ---------- Client (account booking) ---------- */}
+        {isAccount && (
+          <section className="card client-pick">
+            <h2>Client</h2>
+            <div className="field">
+              <label htmlFor="f-partyId">Party / Client Name *</label>
+              <Combobox
+                id="f-partyId"
+                ref={partyRef}
+                data-nav
+                options={parties.map((p) => p.label)}
+                value={form.partyLabel}
+                invalid={!!errors.partyId}
+                placeholder={parties.length ? 'Type to search client' : 'No active clients yet'}
+                onChange={(label) => {
+                  const p = parties.find((x) => x.label === label);
+                  setForm((f) => ({
+                    ...f,
+                    partyId: p?.id || '',
+                    partyLabel: label,
+                    // Sender = the client, unless something else was typed
+                    senderName: !f.senderName || parties.some((x) => x.name === f.senderName) ? p?.name || '' : f.senderName,
+                  }));
+                  setErrors(({ partyId: _r, ...rest }) => rest);
+                }}
+                onCommit={() => focusNext(partyRef.current)}
+              />
+              {err('partyId')}
+              {parties.length === 0 && (
+                <span className="field-help">
+                  Add the client first on the <a href="/clients?add=1">Clients</a> page.
+                </span>
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* ---------- Shipment ---------- */}
+        <section className="card">
+          <h2>Shipment</h2>
+          <div className="grid">
+            <label className="field span-2">
+              <span>Docket Number *</span>
+              <input
+                id="f-docketNumber"
+                ref={docketRef}
+                data-nav
+                className={`docket-input ${docketExists ? 'invalid' : ''} ${cls('docketNumber') || ''}`}
+                value={form.docketNumber}
+                placeholder="Scan or type docket number"
+                autoComplete="off"
+                onChange={(e) => {
+                  update('docketNumber', e.target.value);
+                  setDocketCheck({ value: '', status: 'idle' });
+                }}
+                onKeyDown={onDocketKeyDown}
+                onBlur={(e) => {
+                  if (e.target.value.trim() && docketCheck.value !== e.target.value.trim()) checkDocket(e.target.value);
+                }}
+              />
+              {docketExists && <span className="field-error">⚠ This docket number already exists</span>}
+              {docketCheck.status === 'error' && <span className="field-hint">Could not check docket number</span>}
+              {!docketExists && err('docketNumber')}
+            </label>
+
+            <label className="field">
+              <span>Date *</span>
+              <input id="f-bookingDate" data-nav type="date" className={cls('bookingDate')} value={form.bookingDate} onChange={(e) => update('bookingDate', e.target.value)} />
+              {err('bookingDate')}
+            </label>
+          </div>
+
+          <div className="grid">
+            <div className="field">
+              <label htmlFor="f-destState">Destination State *</label>
+              <Combobox
+                id="f-destState"
+                ref={stateRef}
+                data-nav
+                options={STATES}
+                value={form.destState}
+                invalid={!!errors.destState}
+                placeholder="Type to search state"
+                onChange={(v) => {
+                  setForm((f) => ({ ...f, destState: v, destCity: f.destState === v ? f.destCity : '' }));
+                  setErrors(({ destState: _a, destCity: _b, ...rest }) => rest);
+                }}
+                onCommit={() => focusNext(stateRef.current)}
+              />
+              {err('destState')}
+            </div>
+
+            {form.destState && (
+              <div className="field">
+                <label htmlFor="f-destCity">City *</label>
+                <Combobox
+                  id="f-destCity"
+                  ref={cityRef}
+                  data-nav
+                  options={cities}
+                  value={form.destCity}
+                  allowCustom
+                  invalid={!!errors.destCity}
+                  placeholder={`Type to search city in ${form.destState}`}
+                  onChange={(v) => update('destCity', v)}
+                  onCommit={() => focusNext(cityRef.current)}
+                />
+                {err('destCity')}
+              </div>
+            )}
+          </div>
+
+          <div className="grid">
+            <label className="field">
+              <span>Sender Name *</span>
+              <input id="f-senderName" data-nav className={cls('senderName')} value={form.senderName} onChange={(e) => update('senderName', e.target.value)} />
+              {err('senderName')}
+            </label>
+            <label className="field">
+              <span>Receiver Name *</span>
+              <input id="f-receiverName" data-nav className={cls('receiverName')} value={form.receiverName} onChange={(e) => update('receiverName', e.target.value)} />
+              {err('receiverName')}
+            </label>
+            <label className="field">
+              <span>Invoice Bill Number</span>
+              <input id="f-invoiceNumber" data-nav value={form.invoiceNumber} onChange={(e) => update('invoiceNumber', e.target.value)} />
+            </label>
+            <label className="field">
+              <span>Invoice Amount (₹)</span>
+              <input id="f-invoiceAmount" data-nav type="number" min="0" step="any" inputMode="decimal" onWheel={noWheel} className={cls('invoiceAmount')} value={form.invoiceAmount} onChange={(e) => update('invoiceAmount', e.target.value)} />
+              {err('invoiceAmount')}
+            </label>
+          </div>
+        </section>
+
+        {/* ---------- Boxes & Weight ---------- */}
+        <section className="card">
+          <h2>Boxes &amp; Weight</h2>
+          <div className="grid">
+            <label className="field">
+              <span>Total Boxes *</span>
+              <input id="f-totalBoxes" data-nav type="number" min="1" step="1" inputMode="numeric" onWheel={noWheel} className={cls('totalBoxes')} value={form.totalBoxes} onChange={(e) => update('totalBoxes', e.target.value)} />
+              {err('totalBoxes')}
+            </label>
+            <label className="field">
+              <span>Actual Weight (kg) *</span>
+              <input id="f-actualWeight" data-nav type="number" min="0" step="any" inputMode="decimal" onWheel={noWheel} className={cls('actualWeight')} value={form.actualWeight} onChange={(e) => update('actualWeight', e.target.value)} />
+              {err('actualWeight')}
+            </label>
+          </div>
+
+          <div className="dims">
+            <div className="dims-head">
+              <span>Box Dimensions (cm)</span>
+              <span className="muted">Volumetric wt per box = L × W × H ÷ {settings.volumetricDivisor} × {settings.volumetricMultiplier}</span>
+            </div>
+            <table className="dims-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Length</th>
+                  <th>Width</th>
+                  <th>Height</th>
+                  <th>Qty</th>
+                  <th className="num">Vol. Wt</th>
+                  <th aria-label="Remove" />
+                </tr>
+              </thead>
+              <tbody>
+                {form.dimensions.map((d, i) => {
+                  const rowWt = isFilledDimension(d) ? round2(boxVolumetricWeight(d, settings) * Math.max(1, Math.floor(toNum(d.quantity) || 1))) : null;
+                  const rowErr = errors[`dimensions.${i}`];
+                  return (
+                    <tr key={d.key} className={rowErr ? 'invalid-row' : undefined}>
+                      <td>{i + 1}</td>
+                      {['length', 'width', 'height', 'quantity'].map((k) => (
+                        <td key={k}>
+                          <input
+                            id={`f-dim-${i}-${k}`}
+                            data-nav
+                            type="number"
+                            min={k === 'quantity' ? '1' : '0'}
+                            step={k === 'quantity' ? '1' : 'any'}
+                            inputMode={k === 'quantity' ? 'numeric' : 'decimal'}
+                            onWheel={noWheel}
+                            aria-label={`Row ${i + 1} ${k}`}
+                            value={d[k]}
+                            onChange={(e) => updateDim(i, k, e.target.value)}
+                          />
+                        </td>
+                      ))}
+                      <td className="num">{rowWt === null ? '—' : formatKg(rowWt)}</td>
+                      <td>
+                        <button type="button" className="icon-btn" title="Remove row" aria-label={`Remove row ${i + 1}`} onClick={() => removeDim(i)}>✕</button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {Object.entries(errors).filter(([k]) => k.startsWith('dimensions.')).map(([k, v]) => (
+              <div key={k} className="field-error">{v}</div>
+            ))}
+            {boxMismatch && (
+              <div className="field-hint">Note: dimension rows cover {calc.dimensionBoxes} box(es) but Total Boxes is {form.totalBoxes}.</div>
+            )}
+            <button type="button" className="secondary-btn" onClick={addDim}>+ Add dimension row</button>
+          </div>
+
+          <div className="weight-summary">
+            <div><span>Actual</span><b>{formatKg(calc.actualWeight)}</b></div>
+            <div><span>Volumetric</span><b>{formatKg(calc.volumetricWeight)}</b></div>
+            <div className="highlight">
+              <span>Chargeable Weight</span>
+              <b>{formatKg(calc.chargeableWeight)}</b>
+              <small>
+                {calc.chargedBy === 'VOLUMETRIC' ? 'by volume' : 'by actual weight'}
+                {calc.weightRoundStep > 0 && `, rounded up to next ${calc.weightRoundStep} kg`}
+              </small>
+            </div>
+          </div>
+        </section>
+
+        {/* ---------- Charges ---------- */}
+        <section className="card">
+          <h2>Charges</h2>
+          {calc.ratePerKg === null && (
+            <div className="alert warn">
+              Freight rate (₹ per kg) is not set yet.{' '}
+              {user?.role === 'ADMIN' ? <a href="/settings">Set it in Settings</a> : 'Ask the admin to set it in Settings.'}
+            </div>
+          )}
+          <div className="charge-calc">
+            <div>
+              <span>Rate</span>
+              <b>{calc.ratePerKg === null ? '—' : `${formatINR(calc.ratePerKg)} / kg`}</b>
+              <small>same for all destinations</small>
+            </div>
+            <div className={calc.chargedBy === 'ACTUAL' ? 'used' : undefined}>
+              <span>Actual charge</span>
+              <b>{formatINR(calc.actualCharge)}</b>
+              <small>{formatKg(calc.actualWeight)}</small>
+            </div>
+            <div className={calc.chargedBy === 'VOLUMETRIC' ? 'used' : undefined}>
+              <span>Volumetric charge</span>
+              <b>{formatINR(calc.volumetricCharge)}</b>
+              <small>{formatKg(calc.volumetricWeight)}</small>
+            </div>
+          </div>
+          <div className="grid">
+            <div className="field">
+              <span>Freight Charge (₹) 🔒</span>
+              <div className="locked-value">{formatINR(calc.freightCharge)}</div>
+              <span className="field-help">Higher of actual / volumetric charge</span>
+            </div>
+            <div className="field">
+              <span>Fuel Charge (₹) 🔒</span>
+              <div className="locked-value">{formatINR(calc.fuelCharge)}</div>
+              <span className="field-help">{calc.fuelPercent}% of freight</span>
+            </div>
+            <label className="field">
+              <span>Docket Charge (₹)</span>
+              <input id="f-docketCharge" data-nav type="number" min="0" step="any" inputMode="decimal" onWheel={noWheel} className={cls('docketCharge')} value={form.docketCharge} onChange={(e) => update('docketCharge', e.target.value)} />
+              {err('docketCharge')}
+            </label>
+            {isAccount ? (
+              <>
+                <label className="field">
+                  <span>Handling Charge (₹)</span>
+                  <input id="f-handlingCharge" data-nav type="number" min="0" step="any" inputMode="decimal" onWheel={noWheel} className={cls('handlingCharge')} value={form.handlingCharge} onChange={(e) => update('handlingCharge', e.target.value)} />
+                  {err('handlingCharge')}
+                </label>
+                <label className="field">
+                  <span>ODA Charge (₹)</span>
+                  <input id="f-odaCharge" data-nav type="number" min="0" step="any" inputMode="decimal" onWheel={noWheel} className={cls('odaCharge')} value={form.odaCharge} onChange={(e) => update('odaCharge', e.target.value)} />
+                  <span className="field-help">Out of delivery area</span>
+                  {err('odaCharge')}
+                </label>
+              </>
+            ) : (
+              <label className={`topay-box ${form.toPay ? 'on' : ''}`}>
+                <input id="f-toPay" data-nav type="checkbox" checked={form.toPay} onChange={(e) => update('toPay', e.target.checked)} />
+                <span>
+                  <b>TO PAY</b>
+                  <small>{form.toPay ? 'Receiver pays at delivery' : 'Paid in cash at booking'}</small>
+                </span>
+              </label>
+            )}
+          </div>
+        </section>
+
+        {/* ---------- E-way bills ---------- */}
+        <section className="card">
+          <h2>E-way Bills {form.ewayBills.length > 0 && <span className="count">{form.ewayBills.length}</span>}</h2>
+          <div className="eway-add">
+            <input
+              id="f-ewayInput"
+              data-nav
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="Scan or type 12-digit e-way bill number, then Enter"
+              className={errors.ewayBills ? 'invalid' : undefined}
+              value={form.ewayInput}
+              onChange={(e) => {
+                update('ewayInput', e.target.value);
+                if (errors.ewayBills) setErrors(({ ewayBills: _removed, ...rest }) => rest);
+              }}
+              onKeyDown={(e) => {
+                // Enter with a number = add it and stay here for the next scan.
+                // Enter on an empty box = go to the next field.
+                if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && form.ewayInput.trim()) {
+                  e.preventDefault();
+                  addEwayBill();
+                }
+              }}
+            />
+            <button type="button" className="secondary-btn" onClick={() => { addEwayBill(); document.getElementById('f-ewayInput')?.focus(); }}>
+              + Add
+            </button>
+          </div>
+          {err('ewayBills')}
+          {form.ewayBills.length > 0 ? (
+            <ul className="eway-list">
+              {form.ewayBills.map((n, i) => (
+                <li key={n}>
+                  <span className="muted">{i + 1}.</span> <b>{n.replace(/(\d{4})(\d{4})(\d{4})/, '$1 $2 $3')}</b>
+                  <button type="button" className="icon-btn" aria-label={`Remove e-way bill ${n}`} onClick={() => removeEwayBill(n)}>✕</button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted small">No e-way bill added (optional). You can add as many as needed.</p>
+          )}
+        </section>
+      </div>
+
+      {/* ---------- Totals (live) ---------- */}
+      <aside className="booking-side">
+        <section className="card totals">
+          <h2>Totals</h2>
+          {isAccount ? (
+            <div className="stamp account">ACCOUNT · MONTHLY BILL</div>
+          ) : form.toPay ? (
+            <div className="stamp topay">TO PAY</div>
+          ) : (
+            <div className="stamp paid">PAID (CASH)</div>
+          )}
+          {isAccount && form.partyLabel && <p className="totals-client">{form.partyLabel}</p>}
+          <dl>
+            <dt>Chargeable Weight</dt><dd>{formatKg(calc.chargeableWeight)}</dd>
+            <dt>Freight{calc.ratePerKg !== null && ` (${formatINR(calc.ratePerKg)}/kg)`}</dt><dd>{formatINR(calc.freightCharge)}</dd>
+            <dt>Fuel ({calc.fuelPercent}%)</dt><dd>{formatINR(calc.fuelCharge)}</dd>
+            <dt>Docket</dt><dd>{formatINR(calc.docketCharge)}</dd>
+            {isAccount && (
+              <>
+                <dt>Handling</dt><dd>{formatINR(calc.handlingCharge)}</dd>
+                <dt>ODA</dt><dd>{formatINR(calc.odaCharge)}</dd>
+              </>
+            )}
+            <dt className="strong">Total Charge</dt><dd className="strong">{formatINR(calc.totalCharge)}</dd>
+            {calc.gstType === 'CGST_SGST' && (
+              <>
+                <dt>CGST {calc.gstRate / 2}%</dt><dd>{formatINR(calc.cgstAmount)}</dd>
+                <dt>SGST {calc.gstRate / 2}%</dt><dd>{formatINR(calc.sgstAmount)}</dd>
+              </>
+            )}
+            {calc.gstType === 'IGST' && (
+              <>
+                <dt>IGST {calc.gstRate}%</dt><dd>{formatINR(calc.igstAmount)}</dd>
+              </>
+            )}
+            {!calc.gstType && (
+              <>
+                <dt>GST</dt><dd className="muted">Select state</dd>
+              </>
+            )}
+            <dt className="grand">Grand Total</dt><dd className="grand">{formatINR(calc.grandTotal)}</dd>
+          </dl>
+          <button ref={saveRef} type="submit" className="primary-btn" disabled={saving}>
+            {saving ? 'Saving…' : isAccount ? 'Save Account Booking' : 'Save Booking'}
+          </button>
+          <p className="muted small">
+            Enter = next field · Ctrl+S = save
+            <br />
+            Branch: {bookingBranch ? `${bookingBranch.name} (${bookingBranch.state})` : '—'} · GST {settings.gstRate}%
+            {form.ewayBills.length > 0 && <><br />E-way bills: {form.ewayBills.length}</>}
+          </p>
+        </section>
+      </aside>
+    </form>
+  );
+}

@@ -1,0 +1,10 @@
+node_modules/
+.next/
+.vercel/
+*.log
+.DS_Store
+
+# Secrets: never commit real env files (the .example files are safe)
+.env
+.env.*
+!.env.example

@@ -1,0 +1,311 @@
+// Database schema for Shree Express Cargo courier software.
+// Add new modules (Credit Booking, Delivery, etc.) as new models here.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Key/value settings the admin can change later
+// (volumetric divisor/multiplier, GST rate, branch state).
+model Setting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("settings")
+}
+
+enum BookingType {
+  CASH // walk-in customer, paid at booking (or To Pay)
+  ACCOUNT // account holder (client), billed monthly
+}
+
+enum GstType {
+  CGST_SGST // destination in same state as branch
+  IGST // destination in another state
+}
+
+model Booking {
+  id           Int         @id @default(autoincrement())
+  bookingType  BookingType @default(CASH) @map("booking_type")
+  docketNumber String      @unique @map("docket_number")
+  bookingDate  DateTime    @map("booking_date") @db.Date
+
+  originState String @map("origin_state") // branch state at the time of booking
+  destState   String @map("dest_state")
+  destCity    String @map("dest_city")
+
+  senderName    String   @map("sender_name")
+  receiverName  String   @map("receiver_name")
+  invoiceNumber String?  @map("invoice_number")
+  invoiceAmount Decimal? @map("invoice_amount") @db.Decimal(12, 2)
+
+  totalBoxes       Int     @map("total_boxes")
+  actualWeight     Decimal @map("actual_weight") @db.Decimal(10, 2)
+  volumetricWeight Decimal @map("volumetric_weight") @db.Decimal(10, 2)
+  chargeableWeight Decimal @map("chargeable_weight") @db.Decimal(10, 2)
+
+  freightCharge  Decimal @map("freight_charge") @db.Decimal(12, 2)
+  fuelCharge     Decimal @map("fuel_charge") @db.Decimal(12, 2)
+  docketCharge   Decimal @map("docket_charge") @db.Decimal(12, 2)
+  // Account booking extras (0 for cash bookings)
+  handlingCharge Decimal @default(0) @map("handling_charge") @db.Decimal(12, 2)
+  odaCharge      Decimal @default(0) @map("oda_charge") @db.Decimal(12, 2) // out of delivery area
+  totalCharge    Decimal @map("total_charge") @db.Decimal(12, 2) // taxable amount = our revenue (before GST)
+
+  // true = receiver pays at delivery, false = paid in cash at booking
+  toPay Boolean @default(false) @map("to_pay")
+
+  gstType    GstType @map("gst_type")
+  gstRate    Decimal @map("gst_rate") @db.Decimal(5, 2)
+  cgstAmount Decimal @map("cgst_amount") @db.Decimal(12, 2)
+  sgstAmount Decimal @map("sgst_amount") @db.Decimal(12, 2)
+  igstAmount Decimal @map("igst_amount") @db.Decimal(12, 2)
+  gstAmount  Decimal @map("gst_amount") @db.Decimal(12, 2)
+  grandTotal Decimal @map("grand_total") @db.Decimal(12, 2)
+
+  // Settings used for this booking's calculation (kept for audit)
+  volDivisor      Int     @map("vol_divisor")
+  volMultiplier   Decimal @map("vol_multiplier") @db.Decimal(8, 3)
+  weightRoundStep Decimal @default(0) @map("weight_round_step") @db.Decimal(6, 3)
+  ratePerKg       Decimal @default(0) @map("rate_per_kg") @db.Decimal(10, 2) // freight rate used
+  fuelPercent     Decimal @default(0) @map("fuel_percent") @db.Decimal(5, 2)
+
+  dimensions BookingDimension[]
+  ewayBills  BookingEwayBill[]
+
+  currentStatus  TrackingStatus  @default(BOOKED) @map("current_status")
+  trackingEvents TrackingEvent[]
+
+  createdById Int?    @map("created_by_id")
+  createdBy   User?   @relation(fields: [createdById], references: [id])
+  branchId    Int?    @map("branch_id") // booking branch (its state decides CGST+SGST vs IGST)
+  branch      Branch? @relation(fields: [branchId], references: [id])
+  partyId     Int?    @map("party_id") // ACCOUNT booking: the client billed for it
+  party       Party?  @relation(fields: [partyId], references: [id])
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([bookingDate])
+  @@index([branchId, bookingDate])
+  @@index([partyId, bookingDate])
+  @@map("bookings")
+}
+
+model BookingDimension {
+  id               Int     @id @default(autoincrement())
+  bookingId        Int     @map("booking_id")
+  booking          Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  lengthCm         Decimal @map("length_cm") @db.Decimal(8, 2)
+  widthCm          Decimal @map("width_cm") @db.Decimal(8, 2)
+  heightCm         Decimal @map("height_cm") @db.Decimal(8, 2)
+  quantity         Int
+  volumetricWeight Decimal @map("volumetric_weight") @db.Decimal(10, 2) // for all boxes in this row
+
+  @@index([bookingId])
+  @@map("booking_dimensions")
+}
+
+model BookingEwayBill {
+  id             Int     @id @default(autoincrement())
+  bookingId      Int     @map("booking_id")
+  booking        Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  ewayBillNumber String  @map("eway_bill_number") // 12 digits
+
+  @@unique([bookingId, ewayBillNumber])
+  @@index([ewayBillNumber])
+  @@map("booking_eway_bills")
+}
+
+// ================= Tracking =================
+
+enum TrackingStatus {
+  BOOKED
+  OUTWARD // dispatched to another branch/hub (outward manifest)
+  INWARD // received at a branch/hub (inward manifest)
+  OUT_FOR_DELIVERY
+  DELIVERY_FAILED
+  DELIVERED
+  CANCELLED
+}
+
+// One row per status change. Shown on the public tracking page.
+model TrackingEvent {
+  id          Int            @id @default(autoincrement())
+  bookingId   Int            @map("booking_id")
+  booking     Booking        @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  status      TrackingStatus
+  location    String // e.g. "Ahmedabad, Gujarat" (branch in later phases)
+  note        String? // public note, e.g. failed-delivery reason
+  createdById Int?           @map("created_by_id")
+  createdAt   DateTime       @default(now()) @map("created_at")
+
+  @@index([bookingId, createdAt])
+  @@map("tracking_events")
+}
+
+// ================= Login / Users =================
+
+enum Role {
+  ADMIN // exactly one account, full access
+  BRANCH // one login per branch, only its own branch
+  PARTY // one login per client (account holder), read-only own data
+}
+
+// Company branches. The main hub (Ahmedabad) is created by the seed.
+model Branch {
+  id        Int      @id @default(autoincrement())
+  name      String // e.g. "Ahmedabad Hub"
+  code      String   @unique // short code, e.g. "AHD"
+  city      String
+  state     String
+  address   String?
+  phone     String?
+  isHub     Boolean  @default(false) @map("is_hub")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  login    User?
+  parties  Party[]
+  bookings Booking[]
+  expenses Expense[]
+
+  @@map("branches")
+}
+
+// Clients / account holders, billed monthly. (Own rate card comes in phase 3.)
+model Party {
+  id            Int      @id @default(autoincrement())
+  name          String
+  contactPerson String?  @map("contact_person")
+  phone         String?
+  email         String?
+  gstNumber     String?  @map("gst_number")
+  address       String? // billing address
+  city          String?
+  state         String?
+  creditLimit   Decimal? @map("credit_limit") @db.Decimal(12, 2)
+  branchId      Int      @map("branch_id")
+  branch        Branch   @relation(fields: [branchId], references: [id])
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  login    User?
+  bookings Booking[]
+
+  @@map("parties")
+}
+
+model User {
+  id                Int      @id @default(autoincrement())
+  name              String
+  username          String   @unique // login ID, stored lower-case
+  email             String?  @unique // for password-reset OTP, stored lower-case
+  passwordHash      String   @map("password_hash")
+  role              Role
+  branchId          Int?     @unique @map("branch_id") // BRANCH login: its branch (one login per branch)
+  branch            Branch?  @relation(fields: [branchId], references: [id])
+  partyId           Int?     @unique @map("party_id") // PARTY login: its client (one login per client)
+  party             Party?   @relation(fields: [partyId], references: [id])
+  isActive          Boolean  @default(true) @map("is_active")
+  // true for test logins and passwords set by the admin: the user must change it
+  // (shown as a warning locally, enforced in production)
+  isDefaultPassword Boolean  @default(false) @map("is_default_password")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  sessions  Session[]
+  passkeys  Passkey[]
+  resetOtps PasswordResetOtp[]
+  bookings  Booking[]
+  expenses  Expense[]
+
+  @@map("users")
+}
+
+// A logged-in browser. id = SHA-256 of the random token kept in the cookie.
+model Session {
+  id         String   @id
+  userId     Int      @map("user_id")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime @map("expires_at")
+  userAgent  String?  @map("user_agent")
+  createdAt  DateTime @default(now()) @map("created_at")
+  lastSeenAt DateTime @default(now()) @map("last_seen_at")
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+// Touch ID / fingerprint / Windows Hello credential (WebAuthn passkey)
+model Passkey {
+  id         String    @id // credential ID (base64url)
+  userId     Int       @map("user_id")
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  publicKey  Bytes     @map("public_key")
+  counter    BigInt    @default(0)
+  transports String[]
+  deviceName String    @map("device_name")
+  backedUp   Boolean   @default(false) @map("backed_up")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  lastUsedAt DateTime? @map("last_used_at")
+
+  @@index([userId])
+  @@map("passkeys")
+}
+
+// One-time WebAuthn challenge (valid for a few minutes, used once)
+model WebauthnChallenge {
+  id        String   @id
+  challenge String
+  userId    Int?     @map("user_id") // set for registration, empty for login
+  type      String // "register" | "login"
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("webauthn_challenges")
+}
+
+// Email OTP for "forgot password"
+model PasswordResetOtp {
+  id        Int       @id @default(autoincrement())
+  userId    Int       @map("user_id")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String    @map("code_hash")
+  attempts  Int       @default(0)
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@map("password_reset_otps")
+}
+
+// ================= Expenses (for profit / loss) =================
+
+// Money spent: rent, salary, fuel, vehicle, line-haul, etc.
+// branchId null = head office / company-wide expense.
+model Expense {
+  id          Int      @id @default(autoincrement())
+  expenseDate DateTime @map("expense_date") @db.Date
+  branchId    Int?     @map("branch_id")
+  branch      Branch?  @relation(fields: [branchId], references: [id])
+  category    String
+  description String?
+  amount      Decimal  @db.Decimal(12, 2)
+  createdById Int?     @map("created_by_id")
+  createdBy   User?    @relation(fields: [createdById], references: [id])
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([expenseDate])
+  @@index([branchId, expenseDate])
+  @@map("expenses")
+}

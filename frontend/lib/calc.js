@@ -1,0 +1,136 @@
+// Booking calculations: volumetric weight, chargeable weight, GST, totals.
+//
+// IMPORTANT: this exact file is also copied at frontend/lib/calc.js so the
+// form can show live totals. Keep both copies identical
+// (backend test "calc files are identical" checks this).
+
+export const DEFAULT_SETTINGS = {
+  volumetricDivisor: 27000,
+  volumetricMultiplier: 6,
+  gstRate: 18,
+  branchState: 'Gujarat',
+  weightRoundStep: 0.5, // chargeable weight is rounded UP to this step (0 = no rounding)
+  fuelPercent: 10, // fuel charge = freight × this %
+  freightRate: null, // ₹ per kg, same for every destination; null = not set yet
+};
+
+export function round2(n) {
+  return Math.round((n + Number.EPSILON) * 100) / 100;
+}
+
+export function toNum(v) {
+  if (v === null || v === undefined || v === '') return 0;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+}
+
+// Round UP to the next multiple of step, e.g. step 0.5: 12.1 -> 12.5, 12.5 -> 12.5, 12.6 -> 13
+export function roundUpTo(n, step) {
+  if (!(step > 0)) return round2(n);
+  const units = Number((n / step).toFixed(6)); // avoid floating point noise
+  return round2(Math.ceil(units) * step);
+}
+
+// A dimension row counts only if L, W, H are > 0. Quantity defaults to 1.
+export function isFilledDimension(d) {
+  return toNum(d.length) > 0 && toNum(d.width) > 0 && toNum(d.height) > 0;
+}
+
+// Volumetric weight of ONE box = (L × W × H) ÷ divisor × multiplier
+export function boxVolumetricWeight(d, settings) {
+  return (toNum(d.length) * toNum(d.width) * toNum(d.height)) / settings.volumetricDivisor * settings.volumetricMultiplier;
+}
+
+export function sameState(a, b) {
+  return String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+}
+
+export function calculateBooking(input, settingsIn = DEFAULT_SETTINGS) {
+  const settings = { ...DEFAULT_SETTINGS, ...settingsIn };
+
+  const dimensions = (input.dimensions || [])
+    .filter(isFilledDimension)
+    .map((d) => {
+      const quantity = Math.max(1, Math.floor(toNum(d.quantity) || 1));
+      const perBox = boxVolumetricWeight(d, settings);
+      return {
+        length: toNum(d.length),
+        width: toNum(d.width),
+        height: toNum(d.height),
+        quantity,
+        perBox: round2(perBox),
+        rowTotal: round2(perBox * quantity),
+      };
+    });
+
+  const volumetricWeight = round2(dimensions.reduce((sum, d) => sum + d.rowTotal, 0));
+  const actualWeight = round2(toNum(input.actualWeight));
+  const weightRoundStep = toNum(settings.weightRoundStep);
+  const chargeableWeight = roundUpTo(Math.max(actualWeight, volumetricWeight), weightRoundStep);
+  const chargedBy = volumetricWeight > actualWeight ? 'VOLUMETRIC' : 'ACTUAL';
+  const dimensionBoxes = dimensions.reduce((sum, d) => sum + d.quantity, 0);
+
+  // Freight is automatic: charge for actual weight vs charge for volumetric weight,
+  // whichever is MORE. One rate (₹/kg) for every destination, set by the admin.
+  const rawRate = settings.freightRate;
+  const ratePerKg = rawRate === null || rawRate === undefined || rawRate === '' || !(Number(rawRate) >= 0) ? null : Number(rawRate);
+  const rate = ratePerKg ?? 0;
+  const actualCharge = round2(roundUpTo(actualWeight, weightRoundStep) * rate);
+  const volumetricCharge = round2(roundUpTo(volumetricWeight, weightRoundStep) * rate);
+  const freightCharge = Math.max(actualCharge, volumetricCharge);
+
+  // Fuel is automatic: a % of freight
+  const fuelPercent = toNum(settings.fuelPercent);
+  const fuelCharge = round2((freightCharge * fuelPercent) / 100);
+
+  const docketCharge = round2(toNum(input.docketCharge));
+  // Account bookings only (0 for cash): handling and ODA (out of delivery area)
+  const handlingCharge = round2(toNum(input.handlingCharge));
+  const odaCharge = round2(toNum(input.odaCharge));
+  const totalCharge = round2(freightCharge + fuelCharge + docketCharge + handlingCharge + odaCharge);
+
+  const gstRate = toNum(settings.gstRate);
+  let gstType = null;
+  let cgstAmount = 0;
+  let sgstAmount = 0;
+  let igstAmount = 0;
+  if (input.destState) {
+    if (sameState(input.destState, settings.branchState)) {
+      gstType = 'CGST_SGST';
+      cgstAmount = round2((totalCharge * gstRate) / 2 / 100);
+      sgstAmount = round2((totalCharge * gstRate) / 2 / 100);
+    } else {
+      gstType = 'IGST';
+      igstAmount = round2((totalCharge * gstRate) / 100);
+    }
+  }
+  const gstAmount = round2(cgstAmount + sgstAmount + igstAmount);
+  const grandTotal = round2(totalCharge + gstAmount);
+
+  return {
+    dimensions,
+    dimensionBoxes,
+    actualWeight,
+    volumetricWeight,
+    chargeableWeight,
+    chargedBy,
+    weightRoundStep,
+    ratePerKg,
+    actualCharge,
+    volumetricCharge,
+    freightCharge,
+    fuelPercent,
+    fuelCharge,
+    docketCharge,
+    handlingCharge,
+    odaCharge,
+    totalCharge,
+    gstType,
+    gstRate,
+    cgstAmount,
+    sgstAmount,
+    igstAmount,
+    gstAmount,
+    grandTotal,
+  };
+}
