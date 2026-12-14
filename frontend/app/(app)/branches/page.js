@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { RoleGate } from '@/components/AuthProvider';
 import Combobox from '@/components/Combobox';
-import { api } from '@/lib/api';
+import { api, apiSWR } from '@/lib/api';
 import { STATES } from '@/lib/india-locations';
 
 const EMPTY = { name: '', code: '', city: '', state: '', address: '', phone: '' };
@@ -69,7 +69,7 @@ export default function BranchesPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  const load = useCallback(() => api('/branches').then((r) => setBranches(r.branches)).catch((e) => setError(e.message)), []);
+  const load = useCallback(() => apiSWR('/branches', (r) => setBranches(r.branches)).catch((e) => setError(e.message)), []);
   useEffect(() => {
     load();
   }, [load]);

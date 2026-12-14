@@ -12,7 +12,17 @@ export function markTabLoggedIn() {
 }
 
 export function clearTabLogin() {
-  try { sessionStorage.removeItem(KEY); } catch {}
+  try { sessionStorage.removeItem(KEY); sessionStorage.removeItem(ME_KEY); } catch {}
+}
+
+// The logged-in user (same shape as /auth/me), kept for this tab so the app opens instantly;
+// it is checked again with the server in the background on every page load.
+const ME_KEY = 'sec_me';
+export function rememberMe(payload) {
+  try { sessionStorage.setItem(ME_KEY, JSON.stringify(payload)); } catch {}
+}
+export function readMe() {
+  try { return JSON.parse(sessionStorage.getItem(ME_KEY)); } catch { return null; }
 }
 
 export function tabHasLogin() {

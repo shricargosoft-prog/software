@@ -7,7 +7,7 @@ import Icon from '@/components/Icon';
 import LineChart from '@/components/charts/LineChart';
 import { BarList } from '@/components/charts/Bars';
 import { MonthPicker, Stat, StatusChip } from '@/components/ReportBits';
-import { api, downloadCSV, formatDate, formatINR, formatINRShort, formatKg, monthLabel } from '@/lib/api';
+import { api, apiSWR, downloadCSV, formatDate, formatINR, formatINRShort, formatKg, monthLabel } from '@/lib/api';
 
 // One client's month: profile, totals, every docket, 12-month bill history, destinations.
 // endpoint: /parties/:id/history (admin/branch) or /parties/me/history (client login, read-only)
@@ -20,8 +20,7 @@ export default function ClientHistory({ endpoint, initialMonth, readOnly = false
 
   useEffect(() => {
     let live = true;
-    api(`${endpoint}?month=${month}`)
-      .then((d) => live && (setData(d), setError('')))
+    apiSWR(`${endpoint}?month=${month}`, (d) => live && (setData(d), setError('')))
       .catch((e) => live && setError(e.message));
     return () => {
       live = false;

@@ -45,7 +45,7 @@ authRouter.post('/login', handle(async (req, res) => {
   const user = await loginWithPassword(loginId, req.body.password, req.body.loginAs);
   loginByEmail.reset(loginId);
   await createSession(req, res, user);
-  res.json({ user: publicUser(user) });
+  res.json(await mePayload(publicUser(user)));
 }));
 
 authRouter.post('/logout', handle(async (req, res) => {
@@ -53,12 +53,17 @@ authRouter.post('/logout', handle(async (req, res) => {
   res.json({ ok: true });
 }));
 
-authRouter.get('/me', requireAuth, handle(async (req, res) => {
+// What the app needs about the logged-in user (also sent right after login, so the app can open without another call)
+async function mePayload(user) {
   const [passkeyCount, bookingBranch] = await Promise.all([
-    prisma.passkey.count({ where: { userId: req.user.id } }),
-    bookingBranchFor(req.user),
+    prisma.passkey.count({ where: { userId: user.id } }),
+    bookingBranchFor(user),
   ]);
-  res.json({ user: req.user, passkeyCount, bookingBranch });
+  return { user, passkeyCount, bookingBranch };
+}
+
+authRouter.get('/me', requireAuth, handle(async (req, res) => {
+  res.json(await mePayload(req.user));
 }));
 
 authRouter.post('/change-password', requireAuth, handle(async (req, res) => {
@@ -103,7 +108,7 @@ authRouter.post('/passkey/login/verify', handle(async (req, res) => {
   const user = await loginVerify(req.body || {});
   checkLoginType(user, req.body?.loginAs);
   await createSession(req, res, user);
-  res.json({ user: publicUser(user) });
+  res.json(await mePayload(publicUser(user)));
 }));
 
 authRouter.get('/passkeys', requireAuth, handle(async (req, res) => {

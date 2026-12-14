@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { RoleGate, useAuth } from '@/components/AuthProvider';
-import { api } from '@/lib/api';
+import { api, apiSWR } from '@/lib/api';
 
 const EMPTY = { type: 'BRANCH', branchId: '', partyId: '', partyName: '', username: '', email: '', password: '' };
 
@@ -190,13 +190,11 @@ export default function LoginsPage() {
 
   const load = useCallback(() => {
     setError('');
-    return Promise.all([api('/users'), api('/branches'), api('/parties')])
-      .then(([u, b, p]) => {
-        setUsers(u.users);
-        setBranches(b.branches);
-        setParties(p.parties);
-      })
-      .catch((e) => setError(e.message));
+    return Promise.all([
+      apiSWR('/users', (u) => setUsers(u.users)),
+      apiSWR('/branches', (b) => setBranches(b.branches)),
+      apiSWR('/parties', (p) => setParties(p.parties)),
+    ]).catch((e) => setError(e.message));
   }, []);
   useEffect(() => {
     if (user.role === 'ADMIN') load();

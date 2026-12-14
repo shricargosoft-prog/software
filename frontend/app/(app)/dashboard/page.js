@@ -8,7 +8,7 @@ import Icon from '@/components/Icon';
 import { BarList, SegmentedBar } from '@/components/charts/Bars';
 import ProfitChart from '@/components/charts/ProfitChart';
 import { MonthPicker, ProfitBadge, Stat, StatusChip, TypeChip, pctChange } from '@/components/ReportBits';
-import { api, currentMonthLocal, formatDate, formatINR, formatINRShort, monthLabel } from '@/lib/api';
+import { apiSWR, currentMonthLocal, formatDate, formatINR, formatINRShort, monthLabel } from '@/lib/api';
 import { browserSupportsWebAuthn } from '@/lib/passkey';
 
 export default function Dashboard() {
@@ -26,15 +26,14 @@ export default function Dashboard() {
     if (user.role === 'PARTY') window.location.replace('/party');
   }, [user.role]);
   useEffect(() => {
-    if (isAdmin) api('/branches').then((r) => setBranches(r.branches)).catch(() => {});
+    if (isAdmin) apiSWR('/branches', (r) => setBranches(r.branches)).catch(() => {});
   }, [isAdmin]);
 
   useEffect(() => {
     if (user.role === 'PARTY') return undefined;
     let live = true;
     const qs = new URLSearchParams({ month, ...(branchId ? { branchId } : {}) });
-    api(`/reports/overview?${qs}`)
-      .then((d) => live && (setData(d), setError('')))
+    apiSWR(`/reports/overview?${qs}`, (d) => live && (setData(d), setError('')))
       .catch((e) => live && setError(e.message));
     return () => {
       live = false;

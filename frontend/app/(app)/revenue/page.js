@@ -8,7 +8,7 @@ import Icon from '@/components/Icon';
 import LineChart, { Legend } from '@/components/charts/LineChart';
 import { SERIES } from '@/components/charts/ProfitChart';
 import { MonthPicker, ProfitBadge, Stat, pctChange } from '@/components/ReportBits';
-import { api, currentMonthLocal, downloadCSV, formatINR, formatINRShort, monthLabel } from '@/lib/api';
+import { apiSWR, currentMonthLocal, downloadCSV, formatINR, formatINRShort, monthLabel } from '@/lib/api';
 
 function Delta({ now, before }) {
   const d = pctChange(now, before);
@@ -30,8 +30,7 @@ function RevenuePage() {
 
   useEffect(() => {
     let live = true;
-    api(`/reports/revenue?month=${month}`)
-      .then((d) => live && (setData(d), setError('')))
+    apiSWR(`/reports/revenue?month=${month}`, (d) => live && (setData(d), setError('')))
       .catch((e) => live && setError(e.message));
     return () => {
       live = false;

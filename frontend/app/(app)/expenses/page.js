@@ -5,7 +5,7 @@ import { RoleGate, useAuth } from '@/components/AuthProvider';
 import Icon from '@/components/Icon';
 import { BarList } from '@/components/charts/Bars';
 import { MonthPicker } from '@/components/ReportBits';
-import { api, currentMonthLocal, downloadCSV, formatDate, formatINR, formatINRShort, monthLabel, todayLocal } from '@/lib/api';
+import { api, apiSWR, currentMonthLocal, downloadCSV, formatDate, formatINR, formatINRShort, monthLabel, todayLocal } from '@/lib/api';
 
 const emptyForm = () => ({ expenseDate: todayLocal(), category: '', description: '', amount: '', branchId: '' });
 
@@ -23,14 +23,13 @@ export default function ExpensesPage() {
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
-    if (isAdmin) api('/branches').then((r) => setBranches(r.branches)).catch(() => {});
+    if (isAdmin) apiSWR('/branches', (r) => setBranches(r.branches)).catch(() => {});
   }, [isAdmin]);
 
   useEffect(() => {
     let live = true;
     const qs = new URLSearchParams({ month, ...(filter ? { branchId: filter } : {}) });
-    api(`/expenses?${qs}`)
-      .then((d) => live && setData(d))
+    apiSWR(`/expenses?${qs}`, (d) => live && setData(d))
       .catch((e) => live && setMsg({ type: 'error', text: e.message }));
     return () => {
       live = false;

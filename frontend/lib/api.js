@@ -1,7 +1,46 @@
 // Small helper for calling the backend.
 // "/api/..." is forwarded to the Express backend by next.config.mjs.
 
+// ---------- Fast loading: remember GET answers in this tab ----------
+// apiSWR() shows the last answer at once (if any) and then the fresh one from the server.
+// Any change (POST/PATCH/DELETE) clears the memory, so a page never keeps showing old data after a save.
+const cache = new Map();     // path -> { data, at }
+const inflight = new Map();  // path -> promise (two callers asking at once share one request)
+const CACHE_MS = 10 * 60_000;
+
+function getFresh(path) {
+  if (inflight.has(path)) return inflight.get(path);
+  const p = api(path)
+    .then((data) => {
+      cache.set(path, { data, at: Date.now() });
+      return data;
+    })
+    .finally(() => inflight.delete(path));
+  inflight.set(path, p);
+  return p;
+}
+
+// onData(data, fromCache) runs once with the remembered answer (if there is one) and again with the fresh one
+export function apiSWR(path, onData) {
+  const hit = cache.get(path);
+  if (hit && Date.now() - hit.at < CACHE_MS) onData(hit.data, true);
+  return getFresh(path).then((data) => {
+    if (!hit || hit.data !== data) onData(data, false);
+    return data;
+  });
+}
+
+// Load pages the user is likely to open next, in the background
+export function prefetch(...paths) {
+  for (const p of paths) if (!cache.has(p) && !inflight.has(p)) getFresh(p).catch(() => {});
+}
+
+export function clearApiCache() {
+  cache.clear();
+}
+
 export async function api(path, options = {}) {
+  const method = (options.method || 'GET').toUpperCase();
   let res;
   try {
     res = await fetch(`/api${path}`, {
@@ -16,6 +55,7 @@ export async function api(path, options = {}) {
   if (res.status === 401 && !path.startsWith('/auth/') && typeof window !== 'undefined') {
     window.location.href = `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
   }
+  if (res.ok && method !== 'GET') cache.clear();
   if (!res.ok) {
     const fallback = res.status >= 500 ? 'Cannot reach the server. Is the backend running?' : `Request failed (${res.status})`;
     throw Object.assign(new Error(data.error || fallback), { status: res.status, fields: data.fields || {} });

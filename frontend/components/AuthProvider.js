@@ -2,12 +2,12 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import Icon from '@/components/Icon';
 import Logo from '@/components/Logo';
-import { api } from '@/lib/api';
+import { api, clearApiCache, currentMonthLocal, prefetch } from '@/lib/api';
 import { ROLE_LABEL, homeFor } from '@/lib/roles';
-import { clearTabLogin, ensureTabLogin } from '@/lib/tab-session';
+import { clearTabLogin, ensureTabLogin, readMe, rememberMe } from '@/lib/tab-session';
 
 const AuthContext = createContext(null);
 export const useAuth = () => useContext(AuthContext);
@@ -49,6 +49,7 @@ export default function AuthProvider({ children }) {
   const refresh = useCallback(async () => {
     try {
       const r = await api('/auth/me');
+      rememberMe(r);
       setState({ loading: false, user: r.user, passkeyCount: r.passkeyCount, bookingBranch: r.bookingBranch });
     } catch (err) {
       setState({ loading: false, user: null, passkeyCount: 0, bookingBranch: null });
@@ -61,17 +62,36 @@ export default function AuthProvider({ children }) {
   // Login lasts only while the tab is open: a tab opened fresh (after closing the old one) logs out first
   useEffect(() => {
     (async () => {
-      if (await ensureTabLogin()) return refresh();
+      if (await ensureTabLogin()) {
+        // open at once with the user remembered in this tab; the server check runs alongside
+        const me = readMe();
+        if (me?.user) setState({ loading: false, user: me.user, passkeyCount: me.passkeyCount || 0, bookingBranch: me.bookingBranch || null });
+        return refresh();
+      }
       await api('/auth/logout', { method: 'POST', body: '{}' }).catch(() => {});
       window.location.href = `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
     })();
   }, [refresh]);
+
+  // After login, quietly load the pages people open most, so they appear instantly
+  const prefetched = useRef(false);
+  useEffect(() => {
+    const u = state.user;
+    if (!u || prefetched.current) return;
+    prefetched.current = true;
+    const m = currentMonthLocal();
+    if (u.role === 'PARTY') return prefetch(`/parties/me/history?month=${m}`);
+    prefetch(`/reports/overview?month=${m}`, ...(u.role === 'ADMIN' ? ['/branches'] : []));
+    const later = window.requestIdleCallback || ((fn) => setTimeout(fn, 800));
+    later(() => prefetch(`/bookings?month=${m}&page=1`, `/reports/clients?month=${m}`, `/reports/revenue?month=${m}`, `/expenses?month=${m}`, '/parties'));
+  }, [state.user]);
 
   // Close the mobile menu after moving to another page
   useEffect(() => setMenuOpen(false), [pathname]);
 
   async function logout() {
     clearTabLogin();
+    clearApiCache();
     await api('/auth/logout', { method: 'POST', body: '{}' }).catch(() => {});
     window.location.href = '/login';
   }

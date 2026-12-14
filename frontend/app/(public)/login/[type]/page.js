@@ -6,11 +6,13 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { browserSupportsWebAuthn, loginWithPasskey, passkeyErrorMessage } from '@/lib/passkey';
 import { LOGIN_TYPES, homeFor } from '@/lib/roles';
-import { markTabLoggedIn } from '@/lib/tab-session';
+import { markTabLoggedIn, rememberMe } from '@/lib/tab-session';
 
 // After login go back to the page the user wanted (only paths on this site), else their home page
-function goNext(role) {
+function goNext(me) {
+  const role = me.user.role;
   markTabLoggedIn(); // login stays while this tab is open (survives refresh, not closing the tab)
+  rememberMe(me);    // the app opens without waiting for another /auth/me call
   const next = new URLSearchParams(window.location.search).get('next');
   window.location.href = next && next.startsWith('/') && !next.startsWith('//') ? next : homeFor(role);
 }
@@ -42,7 +44,7 @@ export default function LoginForm() {
     setError('');
     try {
       const r = await api('/auth/login', { method: 'POST', body: JSON.stringify({ loginId, password, loginAs: t.role }) });
-      goNext(r.user.role);
+      goNext(r);
     } catch (err) {
       setError(err.message);
       setBusy(false);
@@ -54,7 +56,7 @@ export default function LoginForm() {
     setError('');
     try {
       const r = await loginWithPasskey(t.role);
-      goNext(r.user.role);
+      goNext(r);
     } catch (err) {
       setError(passkeyErrorMessage(err));
       setBusy(false);

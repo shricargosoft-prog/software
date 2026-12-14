@@ -18,15 +18,29 @@ export const app = express();
 const trustProxy = process.env.TRUST_PROXY;
 app.set('trust proxy', trustProxy === 'true' ? true : /^\d+$/.test(trustProxy || '') ? Number(trustProxy) : trustProxy || 'loopback');
 app.disable('x-powered-by');
+// Server-Timing header: how long the API itself took (visible in the browser's Network tab)
+app.use((req, res, next) => {
+  const start = process.hrtime.bigint();
+  const writeHead = res.writeHead;
+  res.writeHead = function (...args) {
+    if (!res.headersSent) res.setHeader('Server-Timing', `app;dur=${(Number(process.hrtime.bigint() - start) / 1e6).toFixed(1)}`);
+    return writeHead.apply(this, args);
+  };
+  next();
+});
 app.use(express.json({ limit: '1mb' }));
 app.use(checkOrigin);
 app.use(loadUser);
 
 // Health check that also proves the database answers (no details leaked)
+// Health + speed check: dbMs = one round trip to the database from where the API runs
 app.get('/api/health', async (_req, res) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
-    res.json({ ok: true, db: 'ok' });
+    const t = process.hrtime.bigint();
+    await prisma.$queryRaw`SELECT 1`;
+    const dbMs = Math.round(Number(process.hrtime.bigint() - t) / 1e5) / 10;
+    res.json({ ok: true, db: 'ok', dbMs, region: process.env.VERCEL_REGION || 'local' });
   } catch {
     res.status(503).json({ ok: false, db: 'error' });
   }

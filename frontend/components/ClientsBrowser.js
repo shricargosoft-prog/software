@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import Icon from '@/components/Icon';
 import { BranchTabs } from '@/components/ReportBits';
-import { api, downloadCSV, formatDate, formatINR, formatKg, monthLabel } from '@/lib/api';
+import { apiSWR, downloadCSV, formatDate, formatINR, formatKg, monthLabel } from '@/lib/api';
 
 // Every client with this month's parcels and bill, filtered by branch tab and search.
 // Click a client to open its full history.
@@ -20,8 +20,7 @@ export default function ClientsBrowser({ month, compact = false, reloadKey = 0 }
     let live = true;
     const t = setTimeout(() => {
       const qs = new URLSearchParams({ month, ...(branchId ? { branchId } : {}), ...(q.trim() ? { q: q.trim() } : {}) });
-      api(`/reports/clients?${qs}`)
-        .then((d) => live && (setData(d), setError('')))
+      apiSWR(`/reports/clients?${qs}`, (d) => live && (setData(d), setError('')))
         .catch((e) => live && setError(e.message));
     }, q ? 250 : 0);
     return () => {

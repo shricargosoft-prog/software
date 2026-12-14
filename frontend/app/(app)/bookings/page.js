@@ -6,7 +6,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { RoleGate, useAuth } from '@/components/AuthProvider';
 import Icon from '@/components/Icon';
 import { BranchTabs, MonthPicker, StatusChip, TypeChip } from '@/components/ReportBits';
-import { api, currentMonthLocal, downloadCSV, formatDate, formatINR, formatKg, monthLabel } from '@/lib/api';
+import { api, apiSWR, currentMonthLocal, downloadCSV, formatDate, formatINR, formatKg, monthLabel } from '@/lib/api';
 import { STATUS_LABELS } from '@/lib/tracking';
 
 const TYPE_FILTERS = [
@@ -34,8 +34,8 @@ function BookingHistory() {
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
-    if (isAdmin) api('/branches').then((r) => setBranches(r.branches)).catch(() => {});
-    api('/parties').then((r) => setParties(r.parties)).catch(() => {});
+    if (isAdmin) apiSWR('/branches', (r) => setBranches(r.branches)).catch(() => {});
+    apiSWR('/parties', (r) => setParties(r.parties)).catch(() => {});
   }, [isAdmin]);
 
   const query = () => {
@@ -56,8 +56,7 @@ function BookingHistory() {
     const qs = query();
     qs.set('page', page);
     const t = setTimeout(() => {
-      api(`/bookings?${qs}`)
-        .then((d) => live && (setData(d), setError('')))
+      apiSWR(`/bookings?${qs}`, (d) => live && (setData(d), setError('')))
         .catch((e) => live && setError(e.message));
     }, q ? 250 : 0);
     return () => {
