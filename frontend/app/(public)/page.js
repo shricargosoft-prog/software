@@ -3,6 +3,7 @@ import TrackForm from '@/components/TrackForm';
 import SiteLoader from '@/components/site/SiteLoader';
 import RevealText from '@/components/site/RevealText';
 import HeroVideo from '@/components/site/HeroVideo';
+import RoadStory from '@/components/site/RoadStory';
 import { COMPANY } from '@/lib/company';
 
 // Marks repeat visits (same browser session) before first paint so the loader is skipped without a flash
@@ -174,6 +175,9 @@ export default function HomePage() {
           </ul>
         </div>
       </section>
+
+      {/* On the road: scroll drives our truck Jamnagar → Surat (pre-rendered Blender frames) */}
+      <RoadStory />
 
       {/* Contact */}
       <section className="sx-contact" id="contact">

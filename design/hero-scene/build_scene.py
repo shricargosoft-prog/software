@@ -437,14 +437,25 @@ for y in (-0.7, 0.7):
     box(f'tail_{y}', (0.05, 0.3, 0.12), (CX1 + 0.02, y, 1.0), M['taillight'], bevel=0.02)
 
 # rear doors swung fully open against the sides (270°)
+DOORS_CLOSED = globals().get('BUILD_DOORS_CLOSED', False)   # road_scene.py: doors shut, on the move
 def door(side):
     sgn = -1 if side == 'L' else 1
     w, h = CW / 2, CZ1 - CZ0 - 0.1
+    if DOORS_CLOSED:
+        y = sgn * w / 2
+        box(f'door_{side}', (0.05, w - 0.02, h), (CX1 + 0.01, y, (CZ0 + CZ1) / 2), M['container'], bevel=0.01)
+        for k in range(2):
+            yy = sgn * (0.25 + k * 0.6)
+            cylinder(f'lockbar_{side}_{k}', 0.025, h - 0.1, (CX1 + 0.06, yy, (CZ0 + CZ1) / 2), M['chrome'], verts=16)
+            box(f'lockhandle_{side}_{k}', (0.04, 0.22, 0.04), (CX1 + 0.08, yy + sgn * 0.1, CZ0 + 1.0), M['chrome'], bevel=0.01)
+        return
     d = box(f'door_{side}', (w, 0.05, h), (CX1 - w / 2 + 0.05, sgn * (CW / 2 + 0.1), (CZ0 + CZ1) / 2), M['container'], bevel=0.01)
     for k in range(2):
         cylinder(f'lockbar_{side}_{k}', 0.025, h - 0.1, (CX1 - 0.25 - k * 0.6, sgn * (CW / 2 + 0.14), (CZ0 + CZ1) / 2), M['chrome'], verts=16)
 door('L')
 door('R')
+if DOORS_CLOSED:
+    box('door_split', (0.06, 0.02, CZ1 - CZ0 - 0.1), (CX1 + 0.04, 0, (CZ0 + CZ1) / 2), M['rail'])
 
 # brand on the container side facing the camera (-Y)
 def text(name, body, size, loc, mat, align='LEFT', extrude=0.004, rot=(math.radians(90), 0, 0), spacing=1.0):

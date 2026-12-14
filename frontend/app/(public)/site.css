@@ -355,3 +355,58 @@ a.sx-contact-item:hover svg { transform: translate(3px, -3px); }
 .sx .primary-btn:hover:not(:disabled) { background: #000; }
 .sx .secondary-btn { border-radius: 999px; }
 .sx .auth-links a { color: var(--sx-ink); font-weight: 600; text-decoration-color: var(--sx-orange); text-underline-offset: 3px; }
+
+/* ---------- Road story: scroll-scrubbed Blender frames (components/site/RoadStory.js) ---------- */
+.sx-road { position: relative; height: 520vh; background: var(--sx-ink); color: #fff; }
+.sx-road.is-static { height: 100svh; }
+.sx-road-sticky { position: sticky; top: 0; height: 100svh; overflow: hidden; }
+.sx-road-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.sx-road-shade {
+  position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(18, 18, 19, .6) 0%, rgba(18, 18, 19, 0) 30%, rgba(18, 18, 19, 0) 68%, rgba(18, 18, 19, .75) 100%);
+}
+.sx-road-top { position: absolute; left: 0; right: 0; top: clamp(88px, 13vh, 140px); }
+/* at the end the 3D letters say it: the heading steps aside (still read by screen readers) */
+.sx-road-top { transition: opacity .4s, transform .4s; }
+.sx-road-top.is-end { opacity: 0; transform: translateY(-12px); }
+.sx-road-top .sx-label { color: rgba(255, 255, 255, .78); }
+.sx-road-title {
+  margin: 12px 0 0; font-weight: 800; font-variation-settings: var(--sx-wide);
+  font-size: clamp(34px, 5.4vw, 88px); line-height: .94; letter-spacing: -.025em; color: #fff;
+  text-shadow: 0 2px 28px rgba(0, 0, 0, .35);
+}
+.sx-road-route {
+  position: absolute; left: 0; right: 0; bottom: clamp(22px, 5vh, 52px);
+  display: flex; list-style: none; margin: 0 auto;
+}
+.sx-road-route li {
+  flex: 1; position: relative; display: flex; flex-direction: column; gap: 12px;
+  font-size: 15px; font-weight: 700; color: rgba(255, 255, 255, .55); transition: color .3s;
+}
+.sx-road-route li::before {
+  content: ''; position: absolute; top: 7px; left: 0; right: 0; height: 2px;
+  background: rgba(255, 255, 255, .28); transition: background .3s;
+}
+.sx-road-route li:last-child::before { right: auto; width: 0; }
+.sx-road-route li.is-done::before { background: var(--sx-orange); }
+.sx-road-dot {
+  position: relative; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--sx-ink); border: 2px solid rgba(255, 255, 255, .55); transition: all .3s;
+}
+.sx-road-route li.is-done .sx-road-dot, .sx-road-route li.is-now .sx-road-dot { background: var(--sx-orange); border-color: var(--sx-orange); }
+.sx-road-route li.is-now { color: #fff; }
+.sx-road-route li.is-now .sx-road-dot { box-shadow: 0 0 0 7px rgba(255, 52, 1, .32); }
+.sx-road-hint {
+  position: absolute; left: 50%; bottom: calc(clamp(22px, 5vh, 52px) + 84px); transform: translateX(-50%);
+  margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: rgba(255, 255, 255, .85);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sx-road-hint { animation: sx-road-bob 1.6s ease-in-out infinite; }
+  @keyframes sx-road-bob { 50% { transform: translate(-50%, 6px); } }
+}
+@media (max-width: 820px) {
+  .sx-road { height: 420vh; }
+  .sx-road-route li { font-size: 11px; gap: 10px; }
+  .sx-road-dot { width: 12px; height: 12px; }
+  .sx-road-route li::before { top: 5px; }
+}
