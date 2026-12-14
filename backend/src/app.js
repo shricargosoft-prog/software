@@ -34,13 +34,22 @@ app.use(loadUser);
 
 // Health check that also proves the database answers (no details leaked)
 // Health + speed check: dbMs = one round trip to the database from where the API runs
+// Only the cloud region name of the DB host (e.g. "ap-southeast-1"), never the URL itself.
+const dbRegion = (() => {
+  try {
+    return new URL(process.env.DATABASE_URL).hostname.match(/\b([a-z]{2}-[a-z]+-\d)\b/)?.[1] || 'unknown';
+  } catch {
+    return 'unknown';
+  }
+})();
+
 app.get('/api/health', async (_req, res) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
     const t = process.hrtime.bigint();
     await prisma.$queryRaw`SELECT 1`;
     const dbMs = Math.round(Number(process.hrtime.bigint() - t) / 1e5) / 10;
-    res.json({ ok: true, db: 'ok', dbMs, region: process.env.VERCEL_REGION || 'local' });
+    res.json({ ok: true, db: 'ok', dbMs, region: process.env.VERCEL_REGION || 'local', dbRegion });
   } catch {
     res.status(503).json({ ok: false, db: 'error' });
   }
