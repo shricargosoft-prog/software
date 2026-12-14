@@ -121,7 +121,10 @@ M['floor_wood'] = add_bump(principled('floor_wood', '#5a3a22', rough=0.7), kind=
 M['dark'] = principled('dark', '#1a1a1c', rough=0.55)
 M['chassis'] = principled('chassis', '#222224', rough=0.6, metal=0.4)
 M['tire'] = add_bump(principled('tire', '#121213', rough=0.85), kind='noise', scale=200, strength=0.3)
-M['rim'] = principled('rim', '#b9b9b9', rough=0.3, metal=1.0)
+M['rim'] = add_dirt(principled('rim', '#8f9296', rough=0.45, metal=0.6), '#4a4036', scale=9, amount=0.5)
+M['rubber'] = add_bump(principled('rubber', '#0e0e0f', rough=0.8), kind='noise', scale=150, strength=0.1)
+M['plastic'] = add_bump(principled('plastic', '#19191b', rough=0.6), kind='noise', scale=220, strength=0.12)
+M['amber'] = principled('amber', '#ff9a1a', rough=0.2, emit='#ff8a00', emit_strength=1.5)
 M['glass'] = principled('glass', '#0c1418', rough=0.05, metal=0.0, coat=1.0)
 M['chrome'] = principled('chrome', '#dddddd', rough=0.12, metal=1.0)
 M['headlight'] = principled('headlight', '#ffffff', rough=0.1, emit='#fff3d6', emit_strength=4.0)
@@ -291,31 +294,125 @@ def wheel(x, y, dual=False):
 for x, dual in ((-4.65, False), (2.55, True), (3.75, True)):
     wheel(x, Y0 + 0.15, dual)
     wheel(x, Y1 - 0.15, dual)
-# mud flaps + wheel arches
-for x in (3.75 + 0.75,):
-    box('flap', (0.03, 0.6, 0.55), (x, Y0 + 0.35, 0.55), M['dark'])
-box('arch_front', (1.3, 0.35, 0.12), (-4.65, Y0 + 0.2, 1.12), M['dark'], bevel=0.04)
+# mud flaps behind the rear wheels + rear under-run bar with red/white reflective tape (Indian trucks)
+for y in (Y0 + 0.3, Y1 - 0.3):
+    box(f'flap_{y}', (0.025, 0.62, 0.6), (4.5, y, 0.5), M['rubber'], bevel=0.01)
+box('rear_bar', (0.12, 2.3, 0.14), (CX1 - 0.05, 0, 0.55), M['chassis'], bevel=0.02)
+for i in range(8):
+    box(f'rear_tape_{i}', (0.005, 0.28, 0.1), (CX1 + 0.015, -1.05 + i * 0.3, 0.55), M['taillight'] if i % 2 == 0 else M['white'])
+for k, y in enumerate((-0.6, 0.6)):
+    box(f'rear_bar_leg_{k}', (0.1, 0.1, 0.45), (CX1 - 0.1, y, 0.8), M['chassis'])
+# air tanks + battery box under the chassis (camera side)
+for x in (0.6, 1.5):
+    cylinder(f'airtank_{x}', 0.16, 0.8, (x, Y0 + 0.55, 0.78), M['chassis'], rot=(0, math.radians(90), 0), bevel=0.02)
+box('battery', (0.6, 0.45, 0.4), (-0.6, Y0 + 0.4, 0.8), M['rubber'], bevel=0.03)
 
-# cab (boxy Indian truck cab)
-cab = box('cab', (2.3, 2.45, 2.25), (-5.05, 0, 2.17), M['cab'], bevel=0.14, segments=4)
-box('cab_roof_fairing', (1.5, 2.3, 0.55), (-4.6, 0, 3.55), M['cab'], bevel=0.2, segments=4)
-box('windshield', (0.04, 2.1, 0.95), (-6.21, 0, 2.62), M['glass'], bevel=0.05, rot=(0, math.radians(-6), 0))
-box('side_window', (0.95, 0.03, 0.7), (-5.35, Y0 - 0.005, 2.7), M['glass'], bevel=0.04)
-box('door_line', (0.02, 0.02, 1.6), (-4.6, Y0 - 0.01, 2.0), M['dark'])
-box('door_handle', (0.18, 0.04, 0.04), (-4.8, Y0 - 0.03, 2.25), M['chrome'], bevel=0.01)
-box('grille', (0.05, 1.7, 0.6), (-6.22, 0, 1.6), M['dark'], bevel=0.02)
-for i in range(6):
-    box(f'grille_bar_{i}', (0.06, 1.65, 0.035), (-6.24, 0, 1.38 + i * 0.09), M['chrome'])
-box('bumper', (0.3, 2.5, 0.32), (-6.2, 0, 1.0), M['dark'], bevel=0.05)
-for y in (-0.92, 0.92):
-    box(f'headlight_{y}', (0.06, 0.38, 0.2), (-6.22, y, 1.62), M['headlight'], bevel=0.03)
-    box(f'indicator_{y}', (0.06, 0.18, 0.1), (-6.22, y, 1.36), M['brand'], bevel=0.02)
-box('step1', (0.6, 0.3, 0.06), (-5.0, Y0 + 0.05, 1.05), M['chrome'])
-box('step2', (0.6, 0.3, 0.06), (-5.0, Y0 + 0.05, 0.7), M['chrome'])
-box('mirror_arm', (0.04, 0.35, 0.04), (-5.95, Y0 - 0.15, 2.9), M['dark'])
-box('mirror', (0.08, 0.12, 0.45), (-5.95, Y0 - 0.33, 2.7), M['dark'], bevel=0.03)
-box('cab_stripe', (2.2, 0.02, 0.12), (-5.05, Y0 - 0.012, 1.55), M['white'])
-box('visor', (0.35, 2.3, 0.06), (-6.2, 0, 3.15), M['dark'], bevel=0.02)
+def quad(name, pts, mat):
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(pts, [], [list(range(len(pts)))])
+    o = bpy.data.objects.new(name, me)
+    link(o)
+    me.materials.append(mat)
+    return o
+# cab: a modern cab-over (forward-control) truck cab, built from a side profile and rounded off
+import bmesh
+def profile_solid(name, pts, y0, y1, mat, bevel=0.1, segments=5, top_taper=1.0, top_z=None):
+    """Extrudes a side profile [(x, z), ...] across y0..y1 and rounds every edge."""
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    a = [bm.verts.new((x, y0, z)) for x, z in pts]
+    b = [bm.verts.new((x, y1, z)) for x, z in pts]
+    bm.faces.new(a[::-1])
+    bm.faces.new(b)
+    n = len(pts)
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new((a[i], a[j], b[j], b[i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    if top_taper != 1.0:
+        zmin = min(z for _, z in pts)
+        zmax = top_z or max(z for _, z in pts)
+        mid = (y0 + y1) / 2
+        for v in bm.verts:
+            s = 1.0 - (1.0 - top_taper) * max(0.0, (v.co.z - zmin) / (zmax - zmin)) ** 2
+            v.co.y = mid + (v.co.y - mid) * s
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    link(o)
+    for p in me.polygons:
+        p.use_smooth = True
+    mod = o.modifiers.new('bevel', 'BEVEL')
+    mod.width = bevel
+    mod.segments = segments
+    mod.limit_method = 'ANGLE'
+    mod.harden_normals = True
+    o.modifiers.new('wn', 'WEIGHTED_NORMAL').keep_sharp = True
+    me.materials.append(mat)
+    return o
+
+CAB_X0, CAB_X1 = -6.3, -4.1          # front face / back wall
+CAB_Z0, CAB_Z1 = 1.18, 3.3           # cab floor line / roof
+def cab_y(z, off=0.004):
+    """y of the cab's (slightly tapered) left side at height z, plus a small offset outwards"""
+    k = max(0.0, (z - CAB_Z0) / (CAB_Z1 - CAB_Z0))
+    return -1.2 * (1 - 0.07 * k * k) - off
+cab = profile_solid('cab', [(CAB_X0, CAB_Z0), (CAB_X1, CAB_Z0), (CAB_X1, CAB_Z1), (CAB_X0 + 0.32, CAB_Z1),
+                            (CAB_X0 + 0.12, 2.95), (CAB_X0, 2.2)], -1.2, 1.2, M['cab'], bevel=0.14, segments=6, top_taper=0.93)
+# roof air deflector (rises to the container height)
+profile_solid('deflector', [(-5.75, CAB_Z1 - 0.05), (-4.15, CAB_Z1 - 0.05), (-4.15, 3.93), (-4.55, 3.95), (-5.75, 3.42)],
+              -1.1, 1.1, M['cab'], bevel=0.1, segments=5, top_taper=0.9)
+# lower black trim + front bumper (wrap round the corner) + corner step-well
+box('cab_trim', (2.15, 2.44, 0.26), ((CAB_X0 + CAB_X1) / 2, 0, CAB_Z0 + 0.1), M['rubber'], bevel=0.06)
+profile_solid('bumper', [(CAB_X0 - 0.08, 0.72), (CAB_X0 + 0.55, 0.72), (CAB_X0 + 0.55, 1.22), (CAB_X0 - 0.06, 1.22)],
+              -1.24, 1.24, M['plastic'], bevel=0.06, segments=4)
+for k, z in enumerate((0.62, 0.95)):
+    box(f'step_{k}', (0.5, 0.22, 0.05), (-5.55, Y0 + 0.02, z), M['chrome'], bevel=0.01)
+box('step_frame', (0.56, 0.05, 0.5), (-5.55, Y0 + 0.1, 0.82), M['plastic'])
+# front wheel fender (arc band over the front wheel)
+bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=0.66, depth=0.42, end_fill_type='NOTHING',
+                                    location=(-4.65, Y0 + 0.2, 0.53), rotation=(math.radians(90), 0, 0))
+fender = bpy.context.active_object
+fender.name = 'fender'
+fender.modifiers.new('solid', 'SOLIDIFY').thickness = 0.035
+cut = fender.modifiers.new('cut', 'BOOLEAN')
+cutter = box('fender_cut', (3, 3, 1.0), (-4.65, Y0 + 0.2, 0.53 - 0.5 + 0.08), M['dark'])
+cutter.hide_render = cutter.hide_viewport = True
+cut.object = cutter
+cut.operation = 'DIFFERENCE'
+fender.data.materials.append(M['plastic'])
+for p in fender.data.polygons:
+    p.use_smooth = True
+# side window (black rubber frame + tinted glass, front edge follows the windscreen rake) + quarter glass
+def window(name, pts, mat_glass):
+    quad(name + '_frame', [(x, cab_y(z), z) for x, z in pts], M['rubber'])
+    cx = sum(p[0] for p in pts) / len(pts)
+    cz = sum(p[1] for p in pts) / len(pts)
+    inset = [(cx + (x - cx) * 0.94, cz + (z - cz) * 0.9) for x, z in pts]
+    quad(name, [(x, cab_y(z, 0.008), z) for x, z in inset], mat_glass)
+window('side_window', [(-5.88, 2.32), (-5.12, 2.32), (-5.12, 3.06), (-5.74, 3.06), (-5.96, 2.48)], M['glass'])
+window('rear_quarter', [(-4.95, 2.45), (-4.42, 2.45), (-4.42, 3.05), (-4.95, 3.05)], M['glass'])
+# door: seams, handle, grab bar, mirror on its arm
+for x in (-6.0, -5.02):                       # door seams follow the curved side
+    for i in range(8):
+        z = 1.3 + i * 0.235
+        box(f'door_seam_{x}_{i}', (0.012, 0.008, 0.24), (x, cab_y(z, 0.0), z), M['rubber'])
+box('door_handle', (0.2, 0.04, 0.05), (-5.2, cab_y(2.12, 0.015), 2.12), M['plastic'], bevel=0.015)
+cylinder('grab_bar', 0.018, 1.0, (-4.92, cab_y(1.95, 0.05), 1.95), M['chrome'], verts=16)
+cylinder('mirror_arm', 0.025, 0.34, (CAB_X0 + 0.12, Y0 - 0.1, 2.9), M['plastic'], rot=(math.radians(90), 0, 0), verts=12)
+cylinder('mirror_arm_low', 0.022, 0.3, (CAB_X0 + 0.1, Y0 - 0.1, 2.15), M['plastic'], rot=(math.radians(90), 0, 0), verts=12)
+box('mirror', (0.1, 0.2, 0.55), (CAB_X0 + 0.1, Y0 - 0.3, 2.62), M['plastic'], bevel=0.04)
+box('mirror_small', (0.08, 0.16, 0.22), (CAB_X0 + 0.1, Y0 - 0.28, 2.22), M['plastic'], bevel=0.03)
+cylinder('mirror_stem', 0.015, 0.8, (CAB_X0 + 0.1, Y0 - 0.25, 2.52), M['plastic'], verts=10)
+# windscreen + grille + lamps on the front (seen only at the edge, kept for reflections)
+quad('windshield', [(CAB_X0 + 0.005, -1.05, 2.3), (CAB_X0 + 0.005, 1.05, 2.3), (CAB_X0 + 0.29, 1.0, 3.2), (CAB_X0 + 0.29, -1.0, 3.2)], M['glass'])
+box('grille', (0.04, 1.6, 0.55), (CAB_X0 - 0.01, 0, 1.75), M['plastic'], bevel=0.02)
+for y in (-0.95, 0.95):
+    box(f'headlight_{y}', (0.06, 0.4, 0.2), (CAB_X0 - 0.03, y, 1.08), M['headlight'], bevel=0.03)
+# amber marker lamps on the deflector, side indicator, small brand text on the door
+for y in (-0.8, -0.3, 0.3, 0.8):
+    box(f'marker_{y}', (0.05, 0.12, 0.05), (-4.6, y, 3.97), M['amber'], bevel=0.01)
+box('side_indicator', (0.12, 0.02, 0.05), (-6.0, cab_y(1.6, 0.008), 1.6), M['amber'], bevel=0.008)
 
 # container shell (open at the rear)
 box('c_floor', (CX1 - CX0, CW, 0.14), ((CX0 + CX1) / 2, 0, CZ0 - 0.07), M['chassis'])
@@ -374,13 +471,6 @@ text('brand_tag', 'AHMEDABAD  ·  ALL INDIA', 0.17, (0.75, YS, 1.86), M['text'],
 logo = box('logo_tile', (1.15, 0.02, 1.15), (-3.05, Y0 - 0.012, 2.6), M['brand'], bevel=0.16, segments=6)
 logo.scale = (1, 1, 1)
 # parcel mark on the tile (three faces of a box)
-def quad(name, pts, mat):
-    me = bpy.data.meshes.new(name)
-    me.from_pydata(pts, [], [list(range(len(pts)))])
-    o = bpy.data.objects.new(name, me)
-    link(o)
-    me.materials.append(mat)
-    return o
 cx, cz, s, yy = -3.05, 2.6, 0.42, Y0 - 0.026
 top = [(cx, yy, cz + s), (cx + s * 0.95, yy, cz + s * 0.47), (cx, yy, cz - 0.02), (cx - s * 0.95, yy, cz + s * 0.47)]
 quad('parcel_top', [(x, y, z) for x, y, z in top], M['white'])
@@ -389,7 +479,7 @@ quad('parcel_right', [(cx + s * 0.95, yy, cz + s * 0.4), (cx + 0.03, yy, cz - 0.
 # orange stripe along the bottom of the container + docket/website line
 box('c_stripe', (CX1 - CX0 - 0.3, 0.01, 0.16), ((CX0 + CX1) / 2, Y0 - 0.008, 1.5), M['brand'])
 # small text on the cab door
-text('cab_name', 'SHREE EXPRESS CARGO', 0.11, (-5.6, Y0 - 0.02, 1.75), M['white'])
+text('cab_name', 'SHREE EXPRESS CARGO', 0.1, (-5.92, cab_y(1.8, 0.006), 1.8), M['white'])
 
 # ---------------------------------------------------------------- parcels
 import random

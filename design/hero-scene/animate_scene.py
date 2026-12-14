@@ -1,11 +1,12 @@
 """
 Shree Express Cargo – looping hero video: the crew loading parcels into the truck.
 
-Builds the static scene with build_scene.py, adds 4 animated workers and the parcels they pass
-along, then renders one seamless loop (T seconds) frame by frame (geometry is updated by code
-for every frame, so no rig is needed).
+Builds the static scene with build_scene.py, adds 4 realistic workers (MPFB / MakeHuman, see
+humans.py) and the parcels they pass along, bakes one seamless loop (T seconds) as keyframes
+(IK for arms and legs, planted feet, hips/spine bending, head following the parcel), then renders it.
 
-  blender -b -P animate_scene.py -- --assets <dir> --frames <outdir> [--start 0 --end 95] [--test]
+  blender -b -P animate_scene.py -- --assets <dir> --frames <outdir> [--start 0 --end 95]
+          [--only 10,40] [--test] [--closeup] [--save baked.blend] [--no-render]
 
 Parcel chain (repeats every T seconds, a new parcel each cycle):
   picker lifts it from behind the pallet  ->  walker carries it to the truck  ->
@@ -17,26 +18,33 @@ import os
 import sys
 
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Quaternion, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import humans  # noqa: E402
+
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 def arg(name, default=None):
     return argv[argv.index(name) + 1] if name in argv else default
 
 FRAMES_DIR = arg('--frames', os.path.join(HERE, 'frames'))
 TEST = '--test' in argv
+CLOSEUP = '--closeup' in argv
+SAVE = arg('--save')
 FPS = 24
 T = 4.0                         # loop length in seconds
 NFRAMES = int(T * FPS)          # 96
 START = int(arg('--start', 0))
 END = int(arg('--end', NFRAMES - 1))
 ONLY = [int(x) for x in arg('--only', '').split(',') if x != '']
+CURL_SIGN = float(arg('--curl', 1))
+STRIDE_HZ = 1.25                # steps per foot per second (5 per loop → seamless)
 
 # ---------------------------------------------------------------- static scene
 g = {'__name__': 'build_scene', '__file__': os.path.join(HERE, 'build_scene.py'), 'BUILD_STATIC_ONLY': True}
 exec(compile(open(g['__file__']).read(), g['__file__'], 'exec'), g)
-M, chain_obj, sphere, box, parcel, link, CZ0 = (g[k] for k in ('M', 'chain_obj', 'sphere', 'box', 'parcel', 'link', 'CZ0'))
+M, parcel, link, CZ0 = (g[k] for k in ('M', 'parcel', 'link', 'CZ0'))
 scene = bpy.context.scene
 
 # ---------------------------------------------------------------- small maths helpers
@@ -89,139 +97,199 @@ def ramp(p, on0, on1, off0, off1):
         return 1.0 - smooth(((x - off0) % T) / ((off1 - off0) % T or 1e-6))
     return 0.0
 
-def two_bone(a, target, l1, l2, pole):
-    """Elbow/knee position for a 2-bone limb from a towards target, bending towards pole."""
-    d = target - a
-    dist = max(1e-4, min(d.length, l1 + l2 - 1e-3))
-    u = d.normalized()
-    t = a + u * dist
-    cos_a = (l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist)
-    cos_a = max(-1.0, min(1.0, cos_a))
-    sin_a = math.sqrt(1 - cos_a * cos_a)
-    pv = pole - u * pole.dot(u)
-    if pv.length < 1e-5:
-        pv = Vector((0, 0, -1)) - u * u.z
-    pv.normalize()
-    mid = a + u * (l1 * cos_a) + pv * (l1 * sin_a)
-    return mid, t
+def rot_about(axis, angle):
+    return Matrix.Rotation(angle, 3, axis)
 
-# ---------------------------------------------------------------- worker rig (code-driven)
-class Worker:
-    """A person built like build_scene.worker(), but re-posed every frame."""
+FINGERS = [f'{f}_0{i}' for f in ('index', 'middle', 'ring', 'pinky') for i in (1, 2, 3)]
 
-    def __init__(self, name, shirt, pants, skin, cap=False):
-        self.name = name
-        self.root = Vector((0, 0, 0))
-        self.heading = 0.0
-        self.bend = 0.0         # 0 upright … 1 bent forward + squatting
-        self.gait = 0.0         # walking amount 0..1
-        self.gait_phase = 0.0
-        self.hand_targets = None  # world (L, R) or None = arms relaxed
-        j = self.joints()
-        sl = lambda e, h: e.lerp(h, 0.12)
-        shirt_j = [j['pelvis'], j['spine'], j['chest'], j['neck'], j['sh_L'], j['elbow_L'], sl(j['elbow_L'], j['hand_L']),
-                   j['sh_R'], j['elbow_R'], sl(j['elbow_R'], j['hand_R'])]
-        self.shirt = chain_obj(name + '_shirt', shirt_j, [(0, 1), (1, 2), (2, 3), (2, 4), (4, 5), (5, 6), (2, 7), (7, 8), (8, 9)],
-                               [(0.165, 0.12), (0.155, 0.11), (0.19, 0.125), (0.07, 0.07), (0.075, 0.075), (0.062, 0.062),
-                                (0.06, 0.06), (0.075, 0.075), (0.062, 0.062), (0.06, 0.06)], shirt)
-        self.arms = {}
-        for s in ('L', 'R'):
-            e, h = j['elbow_' + s], j['hand_' + s]
-            self.arms[s] = chain_obj(f'{name}_arm_{s}', [sl(e, h), h, e.lerp(h, 1.18)], [(0, 1), (1, 2)],
-                                     [(0.048, 0.048), (0.04, 0.03), (0.045, 0.028)], skin)
-        self.neck = chain_obj(name + '_neck', [j['neck'], j['neck'].lerp(j['head'], 0.55)], [(0, 1)], [(0.055, 0.055), (0.05, 0.05)], skin)
-        self.pants = chain_obj(name + '_pants', [j['pelvis'], j['hip_L'], j['knee_L'], j['ankle_L'], j['hip_R'], j['knee_R'], j['ankle_R']],
-                               [(0, 1), (1, 2), (2, 3), (0, 4), (4, 5), (5, 6)],
-                               [(0.16, 0.115), (0.1, 0.1), (0.07, 0.07), (0.058, 0.058), (0.1, 0.1), (0.07, 0.07), (0.058, 0.058)], pants)
-        # head group, parented to an empty that is moved/rotated every frame
-        self.head = bpy.data.objects.new(name + '_headpivot', None)
-        link(self.head)
-        parts = [sphere(name + '_head', 0.1, (0, 0, 0), skin, scale=(0.95, 1.08, 1.18)),
-                 sphere(name + '_nose', 0.022, (0, 0.105, -0.01), skin, scale=(0.8, 1.2, 1.3))]
-        for k in (-1, 1):
-            parts.append(sphere(f'{name}_ear{k}', 0.025, (k * 0.093, 0, -0.005), skin, scale=(0.5, 1, 1.4)))
-        if cap:
-            parts.append(sphere(name + '_cap', 0.108, (0, -0.005, 0.045), M['cap'], scale=(1.0, 1.1, 0.75)))
-            parts.append(box(name + '_brim', (0.17, 0.12, 0.012), (0, 0.12, 0.04), M['cap'], bevel=0.02))
-        else:
-            parts.append(sphere(name + '_hair', 0.104, (0, -0.012, 0.035), M['hair'], scale=(0.98, 1.08, 1.05)))
-        for p in parts:
-            p.parent = self.head
-        self.shoes = {s: box(f'{name}_shoe_{s}', (0.11, 0.27, 0.09), (0, 0, 0), M['shoe'], bevel=0.035) for s in ('L', 'R')}
+# ---------------------------------------------------------------- a rigged MakeHuman worker
+class Human:
+    """MPFB human with the game_engine rig. Worker space: +Y forward, +X right, feet on z = floor.
+    The armature itself faces -Y, so its z-rotation is heading + pi and worker (x, y) = armature (-x, -y)."""
 
-    # local → world
-    def rot(self):
-        return Matrix.Rotation(self.heading, 3, 'Z')
+    def __init__(self, name, look, floor=0.0):
+        self.name, self.floor = name, floor
+        self.arm, self.meshes = humans.make_worker(name, look)
+        a = self.arm
+        a.rotation_mode = 'XYZ'
+        self.root, self.heading, self.bend = Vector((0, 0, floor)), 0.0, 0.0
+        self.hand_targets, self.grip_w, self.hold_w, self.look_at, self.look_w = None, 0.0, 0.0, None, 0.0
+        self.E = {}
+        for k in ('hand_L', 'hand_R', 'foot_L', 'foot_R', 'pole_arm_L', 'pole_arm_R', 'pole_leg_L', 'pole_leg_R', 'look'):
+            e = bpy.data.objects.new(f'{name}_{k}', None)
+            link(e)
+            self.E[k] = e
+        pb = a.pose.bones
+        for b in pb:
+            b.rotation_mode = 'QUATERNION'
+        self.ik = {}
+        for s, sd in (('L', 'l'), ('R', 'r')):
+            c = pb[f'lowerarm_{sd}'].constraints.new('IK')
+            c.target, c.pole_target, c.chain_count = self.E['hand_' + s], self.E['pole_arm_' + s], 2
+            self.ik['arm_' + s] = c
+            c = pb[f'calf_{sd}'].constraints.new('IK')
+            c.target, c.pole_target, c.chain_count = self.E['foot_' + s], self.E['pole_leg_' + s], 2
+            self.ik['leg_' + s] = c
+        self.look_c = pb['head'].constraints.new('DAMPED_TRACK')
+        self.look_c.target, self.look_c.track_axis, self.look_c.influence = self.E['look'], 'TRACK_Z', 0.0
+        bones = a.data.bones
+        self.ankle_h = bones['foot_l'].head_local.z
+        self.shoulder_h = bones['upperarm_l'].head_local.z
+        self.prev_q = {}
+        self.prev_rz = None
+        self._calibrate_poles()
 
-    def to_world(self, v):
-        return self.root + self.rot() @ v
+    # -- worker space <-> world
+    def R(self):
+        return rot_about('Z', self.heading)
 
-    def to_local(self, v):
-        return self.rot().transposed() @ (v - self.root)
+    def W(self, v):
+        """worker-space point → world"""
+        return self.root + self.R() @ Vector(v)
 
     def fwd(self):
-        return self.rot() @ Vector((0, 1, 0))
+        return self.R() @ Vector((0, 1, 0))
 
-    def carry_point(self, height=1.12, reach=0.44):
-        """where a parcel sits when held at chest height"""
-        return self.to_world(Vector((0, reach + 0.12 * self.bend, height - 0.25 * self.bend)))
+    def carry_point(self, height=1.06, reach=0.4):
+        return self.W((0, reach + 0.12 * self.bend, height - 0.3 * self.bend))
 
-    def joints(self):
+    # -- IK pole angles depend on the rig's bone rolls: pick the one that bends towards the pole
+    def _calibrate_poles(self):
+        a, E = self.arm, self.E
+        a.location, a.rotation_euler = (0, 0, 0), (0, 0, 0)
+        tests = {}
+        for s, k, sd in (('L', 1, 'l'), ('R', -1, 'r')):      # armature space: left is +X, forward is -Y
+            E['foot_' + s].location = (k * 0.12, -0.05, self.ankle_h + 0.3)
+            E['pole_leg_' + s].location = (k * 0.12, -1.5, 0.6)
+            tests['leg_' + s] = ('calf_' + sd, 'thigh_' + sd, E['foot_' + s], E['pole_leg_' + s])
+            E['hand_' + s].location = (k * 0.25, -0.3, 1.05)
+            E['pole_arm_' + s].location = (k * 0.7, 0.8, 0.8)
+            tests['arm_' + s] = ('lowerarm_' + sd, 'upperarm_' + sd, E['hand_' + s], E['pole_arm_' + s])
+        for key, (mid_b, top_b, tgt, pole) in tests.items():
+            best = None
+            for deg in range(-180, 180, 15):
+                self.ik[key].pole_angle = math.radians(deg)
+                bpy.context.view_layer.update()
+                ev = a.evaluated_get(bpy.context.evaluated_depsgraph_get()).pose.bones
+                top, joint = ev[top_b].head, ev[mid_b].head
+                m = (top + tgt.location) / 2
+                score = (joint - m).normalized().dot((pole.location - m).normalized())
+                if best is None or score > best[0]:
+                    best = (score, deg)
+            self.ik[key].pole_angle = math.radians(best[1])
+
+    # -- bone helpers (armature space)
+    def _set_rot(self, bone, R_arm):
+        """rotate a bone by R_arm (armature-space rotation applied on top of its rest orientation)"""
+        rest = self.arm.data.bones[bone].matrix_local.to_3x3()
+        q = (rest.transposed() @ R_arm @ rest).to_quaternion()
+        self._key_q(bone, q)
+
+    def _key_q(self, bone, q):
+        prev = self.prev_q.get(bone)
+        if prev is not None and prev.dot(q) < 0:
+            q.negate()
+        self.prev_q[bone] = q.copy()
+        pb = self.arm.pose.bones[bone]
+        pb.rotation_quaternion = q
+        pb.keyframe_insert('rotation_quaternion')
+
+    def pose(self, t, plan_at):
+        """Set and key the whole pose for time t. plan_at(t') -> (root, heading) for foot planting."""
+        a, E = self.arm, self.E
+        rz = self.heading + math.pi
+        if self.prev_rz is not None:
+            rz = self.prev_rz + ((rz - self.prev_rz + math.pi) % (2 * math.pi) - math.pi)
+        self.prev_rz = rz
+        a.location = self.root
+        a.rotation_euler = (0, 0, rz)
+        a.keyframe_insert('location')
+        a.keyframe_insert('rotation_euler')
         b = self.bend
-        th = math.radians(58) * b
-        up = Vector((0, math.sin(th), math.cos(th)))
-        ph = self.gait_phase
-        bob = 0.018 * self.gait * math.cos(2 * ph)
-        pelvis = Vector((0, -0.1 * b, 0.98 - 0.24 * b + bob))
-        J = {'pelvis': pelvis, 'spine': pelvis + up * 0.19, 'chest': pelvis + up * 0.38, 'neck': pelvis + up * 0.54,
-             'head': pelvis + up * 0.66 + Vector((0, 0.015, 0))}
-        side = {'L': -1, 'R': 1}
-        # legs: feet on the ground, stepping when walking; knees bend forward
-        for s, k in side.items():
-            phase = ph + (0 if s == 'L' else math.pi)
-            stride = 0.26 * self.gait
-            ankle = Vector((k * 0.1, stride * math.sin(phase) - 0.04 * b, 0.09 + 0.07 * self.gait * max(0.0, math.cos(phase))))
-            hip = pelvis + Vector((k * 0.1, 0, -0.05))
-            knee, ankle = two_bone(hip, ankle, 0.45, 0.43, Vector((0, 1, 0)))
-            J['hip_' + s], J['knee_' + s], J['ankle_' + s] = hip, knee, ankle
-        # arms: reach for hand targets (world) or hang relaxed, swinging while walking
-        for s, k in side.items():
-            sh = J['chest'] + up * 0.07 + Vector((k * 0.2, 0, 0))
-            J['sh_' + s] = sh
-            if self.hand_targets is not None:
-                tgt = self.to_local(self.hand_targets[0 if s == 'L' else 1])
+        # speed (for arm swing)
+        r0, _ = plan_at(t - 0.05)
+        r1, _ = plan_at(t + 0.05)
+        speed = min(1.0, (r1 - r0).length / 0.1 / 1.0)
+        ph = 2 * math.pi * STRIDE_HZ * t
+        # hips: drop + push back + hinge forward; spine and neck follow; small idle sway
+        sway = 0.008 * math.sin(2 * math.pi * t / 2.0)
+        drop = 0.22 * b + 0.025 * speed * (1 + math.cos(2 * ph)) / 2
+        delta = Vector((sway, 0.1 * b, -drop))                     # armature space (+Y is backwards)
+        pel = self.arm.data.bones['pelvis'].matrix_local.to_3x3()
+        pbp = a.pose.bones['pelvis']
+        pbp.location = pel.transposed() @ delta
+        pbp.keyframe_insert('location')
+        self._set_rot('pelvis', rot_about('X', math.radians(32) * b + math.radians(3) * speed))
+        for sb in ('spine_01', 'spine_02', 'spine_03'):
+            self._set_rot(sb, rot_about('X', math.radians(9) * b) @ rot_about('Z', math.radians(4) * speed * math.sin(ph)))
+        self._set_rot('neck_01', rot_about('X', -math.radians(22) * b))
+        # head looks at the parcel while handling it
+        if self.look_at is not None:
+            E['look'].location = self.look_at
+        E['look'].keyframe_insert('location')
+        self.look_c.influence = 0.55 * self.look_w
+        self.look_c.keyframe_insert('influence')
+        # fingers curl round the parcel
+        for s in ('l', 'r'):
+            for fb in FINGERS:
+                curl = math.radians(12 + 38 * self.grip_w) * (0.8 if fb.endswith('1') else 1.0)
+                self._key_q(f'{fb}_{s}', Quaternion((1, 0, 0), CURL_SIGN * curl))
+        # feet: planted while in stance, stepping to the next plant in swing (no sliding)
+        self.feet = {}
+        for s, k, off in (('L', -1, 0.0), ('R', 1, 0.5)):
+            u_all = STRIDE_HZ * t + off
+            n = math.floor(u_all)
+            u = u_all - n
+            def plant(i):
+                tt = (i + 0.3 - off) / STRIDE_HZ
+                root, hd = plan_at(tt)
+                return root + rot_about('Z', hd) @ Vector((k * 0.11, 0.02, 0)), hd
+            p0, h0 = plant(n)
+            if u < 0.6:
+                pos, hd, pitch = p0, h0, 0.0
             else:
-                swing = -0.16 * self.gait * math.sin(ph + (0 if s == 'L' else math.pi))
-                tgt = sh + Vector((k * 0.05, 0.06 + swing + 0.25 * b, -0.53 + 0.1 * b))
-            elbow, hand = two_bone(sh, tgt, 0.29, 0.27, Vector((k * 0.7, -0.4, -1.0)))
-            J['elbow_' + s], J['hand_' + s] = elbow, hand
-        return J
+                p1, h1 = plant(n + 1)
+                sw = (u - 0.6) / 0.4
+                dist = (p1 - p0).length
+                pos = p0.lerp(p1, smooth(sw)) + Vector((0, 0, min(0.11, 0.4 * dist) * math.sin(math.pi * sw)))
+                hd = lerp_angle(h0, h1, smooth(sw))
+                pitch = -math.radians(18) * min(1.0, dist / 0.3) * math.sin(math.pi * sw)
+            E['foot_' + s].location = pos + Vector((0, 0, self.ankle_h))
+            E['foot_' + s].keyframe_insert('location')
+            E['pole_leg_' + s].location = pos + rot_about('Z', hd) @ Vector((0, 1.6, 0.6 + self.ankle_h))
+            E['pole_leg_' + s].keyframe_insert('location')
+            self.feet[s] = (hd, pitch)
+        # arms: hold the parcel, or hang and swing
+        for i, (s, k) in enumerate((('L', -1), ('R', 1))):
+            relaxed = self.W((k * 0.21, 0.04 + 0.3 * b - 0.17 * speed * math.sin(ph + (0 if s == 'R' else math.pi)),
+                              0.8 - drop + 0.12 * b))
+            tgt = relaxed if self.hand_targets is None else relaxed.lerp(self.hand_targets[i], self.hold_w)
+            E['hand_' + s].location = tgt
+            E['hand_' + s].keyframe_insert('location')
+            E['pole_arm_' + s].location = self.W((k * 0.75, -0.7 + 0.5 * self.hold_w, 0.9))
+            E['pole_arm_' + s].keyframe_insert('location')
 
-    def update(self):
-        J = {k: self.to_world(v) for k, v in self.joints().items()}
-        sl = lambda e, h: e.lerp(h, 0.12)
-        def setv(obj, pts):
-            for v, p in zip(obj.data.vertices, pts):
-                v.co = p
-            obj.data.update()
-        setv(self.shirt, [J['pelvis'], J['spine'], J['chest'], J['neck'], J['sh_L'], J['elbow_L'], sl(J['elbow_L'], J['hand_L']),
-                          J['sh_R'], J['elbow_R'], sl(J['elbow_R'], J['hand_R'])])
-        for s in ('L', 'R'):
-            e, h = J['elbow_' + s], J['hand_' + s]
-            setv(self.arms[s], [sl(e, h), h, e.lerp(h, 1.18)])
-        setv(self.neck, [J['neck'], J['neck'].lerp(J['head'], 0.55)])
-        setv(self.pants, [J['pelvis'], J['hip_L'], J['knee_L'], J['ankle_L'], J['hip_R'], J['knee_R'], J['ankle_R']])
-        self.head.location = J['head']
-        self.head.rotation_euler = (-math.radians(45) * self.bend, 0, self.heading)
-        for s in ('L', 'R'):
-            self.shoes[s].location = J['ankle_' + s] + self.rot() @ Vector((0, 0.07, -0.045))
-            self.shoes[s].rotation_euler = (0, 0, self.heading)
+    def fix_feet(self, depsgraph):
+        """after IK is evaluated: keep each foot flat on the ground, turned to its own heading"""
+        ev = self.arm.evaluated_get(depsgraph).pose.bones
+        for s, sd in (('L', 'l'), ('R', 'r')):
+            hd, pitch = self.feet[s]
+            bone = self.arm.data.bones['foot_' + sd]
+            rel = hd - self.heading                                      # foot turn relative to the body
+            want = rot_about('Z', rel) @ rot_about('X', pitch) @ bone.matrix_local.to_3x3()
+            parent_pose = ev['calf_' + sd].matrix.to_3x3()
+            parent_rest = bone.parent.matrix_local.to_3x3()
+            rest_rel = parent_rest.transposed() @ bone.matrix_local.to_3x3()
+            basis = (parent_pose @ rest_rel).transposed() @ want
+            self._key_q('foot_' + sd, basis.to_quaternion())
+
 
 # ---------------------------------------------------------------- cast
-picker = Worker('a_pick', M['shirt_grey'], M['pants2'], M['skin'], cap=True)
-walker = Worker('a_walk', M['shirt_orange'], M['pants'], M['skin2'])
-lifter = Worker('a_lift', M['shirt_navy'], M['pants'], M['skin'], cap=True)
-taker = Worker('a_take', M['shirt_white'], M['pants2'], M['skin2'])
+picker = Human('w_pick', 'c')
+walker = Human('w_walk', 'a')
+lifter = Human('w_lift', 'b')
+taker = Human('w_take', 'd', floor=CZ0)
+CREW = (picker, walker, lifter, taker)
 
 BOX = (0.5, 0.42, 0.4)
 def make_parcel(name):
@@ -232,23 +300,23 @@ def make_parcel(name):
     return b
 parcels = [make_parcel('p_a'), make_parcel('p_b')]
 
-def set_visible(obj, on):
-    obj.hide_render = not on
-    for c in obj.children:
-        c.hide_render = not on
+def key_visible(obj, on):
+    for o in (obj, *obj.children):
+        o.hide_render = not on
+        o.keyframe_insert('hide_render')
 
 # fixed places (world)
 PICK_ROOT = V(8.0, 0.32, 0)
 SPAWN = V(8.0, -0.2, 0.56)                # on the pallet behind the stack: hidden from the camera
-OVER_STACK = V(8.0, -0.25, 1.45)
-H1 = V(7.95, -0.5, 1.38)                  # picker → walker
+OVER_STACK = V(8.0, -0.25, 1.4)
+H1 = V(7.95, -0.55, 1.3)                  # picker → walker
 A = V(7.8, -1.22, 0)                      # walker stands here to receive
-B = V(6.55, -0.92, 0)                      # walker stands here to hand over
-H2 = V(6.1, -0.56, 1.18)                  # walker → lifter
+B = V(6.55, -0.92, 0)                     # walker stands here to hand over
+H2 = V(6.1, -0.56, 1.12)                  # walker → lifter
 LIFT_ROOT = V(5.55, -0.35, 0)
-LIFT_TOP = V(5.18, -0.35, 1.78)           # raised to the container floor
+LIFT_TOP = V(5.18, -0.35, 1.72)           # raised to the container floor
 TAKE_ROOT = V(4.5, -0.3, CZ0)
-TAKE_GRAB = V(4.98, -0.3, 1.9)
+TAKE_GRAB = V(4.98, -0.3, 1.84)
 DEEP = V(3.2, 0.25, 1.7)                  # deep inside: hidden behind the container wall
 
 dir_stack = heading_of(*(H1 - A).xy)
@@ -260,29 +328,33 @@ dir_walker = heading_of(*(H2 - LIFT_ROOT).xy)
 dir_out = heading_of(1, 0)
 dir_in = heading_of(-1, 0.35)
 
-def pose_workers(t):
+def plan(t):
+    """root, heading, bend of every worker at time t"""
     p = t % T
-    # picker: bent behind the pallet at the start of each cycle, lifts the parcel over the stack, hands it on
-    picker.root = PICK_ROOT
-    picker.heading = heading_of(0, -1)
-    picker.bend = keyed(p, [(0.0, 1.0), (0.9, 0.12), (1.3, 0.0), (3.1, 0.0), (4.0, 1.0)], 'num')
-    picker.gait = 0.0
-    # walker: receive at A, carry to B, hand over, walk back
-    walker.root = keyed(p, [(0.9, A), (1.5, A), (2.9, B), (3.3, B), (4.9, A)])
-    walker.heading = keyed(p, [(0.9, dir_ba), (1.15, dir_stack), (1.5, dir_stack), (1.7, dir_ab), (2.75, dir_ab),
-                               (2.95, dir_h2), (3.3, dir_h2), (3.5, dir_ba), (4.9, dir_ba)], 'angle')
-    moving = ramp(p, 1.45, 1.7, 2.7, 2.95) + ramp(p, 3.25, 3.5, 4.65, 4.9)
-    walker.gait = min(1.0, moving)
-    walker.gait_phase = 2 * math.pi * t      # one stride per second: 4 per loop → seamless
-    walker.bend = 0.0
-    # lifter: turns to the walker, takes the parcel, turns back and raises it to the container
-    lifter.root = LIFT_ROOT
-    lifter.heading = keyed(p, [(0.9, dir_truck), (2.4, dir_walker), (3.3, dir_walker), (3.8, dir_truck), (4.9, dir_truck)], 'angle')
-    lifter.bend = keyed(p, [(0.9, 0.0), (2.6, 0.12), (3.0, 0.12), (3.6, 0.0), (4.9, 0.0)], 'num')
-    # taker: bent at the rear edge to take it, straightens, turns in and pushes it deep, comes back
-    taker.root = TAKE_ROOT
-    taker.heading = keyed(p, [(0.0, dir_out), (1.6, dir_out), (2.3, dir_in), (3.0, dir_in), (3.7, dir_out), (4.0, dir_out)], 'angle')
-    taker.bend = keyed(p, [(0.3, 0.75), (0.9, 0.75), (1.6, 0.0), (2.4, 0.0), (2.9, 0.35), (3.4, 0.0), (4.3, 0.75)], 'num')
+    out = {}
+    out[picker] = (PICK_ROOT, heading_of(0, -1),
+                   keyed(p, [(0.0, 1.0), (0.9, 0.12), (1.3, 0.0), (3.1, 0.0), (4.0, 1.0)], 'num'))
+    out[walker] = (keyed(p, [(0.9, A), (1.5, A), (2.9, B), (3.3, B), (4.9, A)]),
+                   keyed(p, [(0.9, dir_ba), (1.15, dir_stack), (1.5, dir_stack), (1.7, dir_ab), (2.75, dir_ab),
+                             (2.95, dir_h2), (3.3, dir_h2), (3.5, dir_ba), (4.9, dir_ba)], 'angle'),
+                   0.0)
+    out[lifter] = (LIFT_ROOT,
+                   keyed(p, [(0.9, dir_truck), (2.4, dir_walker), (3.3, dir_walker), (3.8, dir_truck), (4.9, dir_truck)], 'angle'),
+                   keyed(p, [(0.9, 0.0), (2.6, 0.15), (3.0, 0.15), (3.6, 0.0), (4.9, 0.0)], 'num'))
+    out[taker] = (TAKE_ROOT,
+                  keyed(p, [(0.0, dir_out), (1.6, dir_out), (2.3, dir_in), (3.0, dir_in), (3.7, dir_out), (4.0, dir_out)], 'angle'),
+                  keyed(p, [(0.3, 0.8), (0.9, 0.8), (1.6, 0.0), (2.4, 0.0), (2.9, 0.4), (3.4, 0.0), (4.3, 0.8)], 'num'))
+    return out
+
+def apply_plan(t):
+    for w, (root, hd, bend) in plan(t).items():
+        w.root, w.heading, w.bend = root.copy(), hd, bend
+
+def plan_of(w):
+    def at(t):
+        root, hd, _ = plan(t)[w]
+        return root, hd
+    return at
 
 def parcel_pos(u):
     """parcel position u seconds after it appears (None = not in the scene)"""
@@ -295,50 +367,70 @@ def parcel_pos(u):
         (5.6, lambda: taker.carry_point()), (6.3, lambda: taker.carry_point()), (7.0, DEEP),
     ], periodic=False)
 
-def grip(worker, box_pos, weight):
-    """hands on the parcel sides (blended with weight); None when not holding"""
+def grip(w, box_pos, weight):
+    """wrists on the parcel's sides (blended in with weight)"""
+    w.hold_w = weight
+    w.grip_w = weight
     if box_pos is None or weight <= 0.001:
-        worker.hand_targets = None
+        w.hand_targets, w.look_w = None, 0.0
         return
-    right = worker.rot() @ Vector((1, 0, 0))
-    targets = (box_pos - right * (BOX[0] / 2 + 0.03) + Vector((0, 0, -0.04)),
-               box_pos + right * (BOX[0] / 2 + 0.03) + Vector((0, 0, -0.04)))
-    if weight >= 0.999:
-        worker.hand_targets = targets
-        return
-    worker.hand_targets = None
-    rest = worker.joints()
-    worker.hand_targets = tuple(worker.to_world(rest['hand_' + s]).lerp(targets[i], weight) for i, s in enumerate(('L', 'R')))
+    right = w.R() @ Vector((1, 0, 0))
+    back = -w.fwd() * 0.07
+    down = Vector((0, 0, -0.06))
+    w.hand_targets = (box_pos - right * (BOX[0] / 2 + 0.035) + back + down,
+                      box_pos + right * (BOX[0] / 2 + 0.035) + back + down)
+    w.look_at, w.look_w = box_pos.copy(), weight
 
-def frame(f):
+def bake(f):
     t = f / FPS
-    pose_workers(t)
+    scene.frame_set(f)
+    apply_plan(t)
     p = t % T
-    # two parcels in flight: one born at the start of this cycle, one from the previous cycle
-    boxes = [parcel_pos(p), parcel_pos(p + T)]
+    boxes = [parcel_pos(p), parcel_pos(p + T)]           # this cycle's parcel + the previous one
     for obj, pos in zip(parcels, boxes):
-        set_visible(obj, pos is not None)
+        key_visible(obj, pos is not None)
         if pos is not None:
             obj.location = pos
+        obj.keyframe_insert('location')
     cur, prev = boxes
-    # who holds which parcel at this phase
     grip(picker, cur, ramp(p, 0.0, 0.05, 1.3, 1.5))
     grip(walker, cur if p >= 1.0 else prev, ramp(p, 1.15, 1.45, 3.25, 3.45))
     grip(lifter, cur if p >= 2.5 else prev, ramp(p, 3.1, 3.3, 4.75, 4.95))
     grip(taker, prev, ramp(p, 4.55, 4.85, 6.4, 6.8))
-    for w in (picker, walker, lifter, taker):
-        w.update()
+    for w in CREW:
+        w.pose(t, plan_of(w))
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    for w in CREW:
+        w.fix_feet(dg)
+
+for f in range(-2, NFRAMES + 2):        # a little extra on both sides for motion blur at the seam
+    bake(f)
+    if f % 12 == 0:
+        print('BAKED', f, flush=True)
 
 # ---------------------------------------------------------------- render settings
 r = scene.render
 r.resolution_x, r.resolution_y = (800, 450) if TEST else (1600, 900)
 r.use_persistent_data = True
-scene.cycles.samples = 16 if TEST else 32
+r.use_motion_blur = True
+r.motion_blur_shutter = 0.5
+scene.cycles.samples = 16 if TEST else 48
 r.fps = FPS
-os.makedirs(FRAMES_DIR, exist_ok=True)
-for f in (ONLY or range(START, END + 1)):
-    frame(f)
-    r.filepath = os.path.join(FRAMES_DIR, f'frame_{f:03d}.png')
-    bpy.ops.render.render(write_still=True)
-    print('FRAME', f, flush=True)
+scene.frame_start, scene.frame_end = 0, NFRAMES - 1
+if CLOSEUP:
+    cam = scene.camera
+    cam.location = (8.6, -4.6, 1.5)
+    cam.rotation_euler = (Vector((6.4, -0.4, 1.1)) - cam.location).to_track_quat('-Z', 'Y').to_euler()
+    cam.data.lens = 32
+    cam.data.dof.use_dof = False
+if SAVE:
+    bpy.ops.wm.save_as_mainfile(filepath=SAVE)
+if '--no-render' not in argv:
+    os.makedirs(FRAMES_DIR, exist_ok=True)
+    for f in (ONLY or range(START, END + 1)):
+        scene.frame_set(f)
+        r.filepath = os.path.join(FRAMES_DIR, f'frame_{f:03d}.png')
+        bpy.ops.render.render(write_still=True)
+        print('FRAME', f, flush=True)
 print('DONE')
