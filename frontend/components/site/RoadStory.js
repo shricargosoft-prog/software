@@ -5,146 +5,331 @@ import { useEffect, useRef, useState } from 'react';
 // Scroll story: our truck on the highway Jamnagar → Rajkot → Ahmedabad → Vadodara → Surat,
 // then "ALL OVER INDIA DELIVERY" rises from the road. Pre-rendered Blender frames
 // (design/hero-scene/road_scene.py) drawn on a canvas as you scroll — no live 3D.
-const FRAMES = 150;
-const src = (size, i) => `/road/${size}/r_${String(i).padStart(3, '0')}.webp`;
-// frame where the truck passes each city's sign (from road_scene.py's timing)
+//
+// Smooth playback:
+// - the frame on screen glides after the scroll position, so mouse-wheel steps don't jump;
+// - between two frames the next one is faded in, so motion never stops between frames;
+// - frames are downloaded early (coarse pass first) and decoded off the main thread, a little ahead of you;
+// - React re-renders only when the city / ending / hint changes, never per frame.
+const FRAMES = 240;
+const VERSION = 2; // bump when the frames are re-rendered (they are cached for a year)
+const src = (size, i) => `/road/${size}/r_${String(i).padStart(3, '0')}.webp?v=${VERSION}`;
+// frame where the truck passes each city's sign (road_scene.py prints them: "TIMING city …")
 const CITIES = [
   { name: 'Jamnagar', at: 0 },
-  { name: 'Rajkot', at: 47 },
-  { name: 'Ahmedabad', at: 68 },
-  { name: 'Vadodara', at: 89 },
-  { name: 'Surat', at: 110 },
+  { name: 'Rajkot', at: 71 },
+  { name: 'Ahmedabad', at: 101 },
+  { name: 'Vadodara', at: 131 },
+  { name: 'Surat', at: 160 },
 ];
-const END_TEXT_FROM = 122;
+const CITY_LEAD = 12; // a city is "now" while its sign is coming up, a little before the truck passes it
+const SWING = [166, 204]; // the camera slows down and turns towards the road ahead (road_scene.py)
+const END_TEXT_FROM = 204; // the letters start breaking through the road
+const HOLD = 0.06; // the last part of the scroll rests on the final frame
+const FOLLOW = 11; // how quickly the frame on screen catches up with the scroll (per second)
+const AHEAD = 12; // decoded frames kept ready in the direction you scroll…
+const BEHIND = 4; // …and behind you
+const KEEP = 18; // decoded frames further away than this are released
 
-function cityIndex(frame) {
+const cityIndex = (frame) => {
   let i = 0;
-  CITIES.forEach((c, k) => { if (frame >= c.at - 10) i = k; });
+  CITIES.forEach((c, k) => { if (frame >= c.at - CITY_LEAD) i = k; });
   return i;
-}
+};
+const smooth = (x) => {
+  const t = Math.min(1, Math.max(0, x));
+  return t * t * (3 - 2 * t);
+};
 
 export default function RoadStory() {
   const sectionRef = useRef(null);
   const canvasRef = useRef(null);
-  const [frame, setFrame] = useState(0);
+  const [ui, setUi] = useState({ city: 0, ending: false, hint: true });
   const [reduced, setReduced] = useState(false);
 
   useEffect(() => {
     const section = sectionRef.current;
     const canvas = canvasRef.current;
-    if (!section || !canvas) return;
-    const ctx = canvas.getContext('2d');
+    if (!section || !canvas) return undefined;
+    const ctx = canvas.getContext('2d', { alpha: false });
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
     const size = window.matchMedia('(max-width: 820px)').matches ? 'sm' : 'lg';
-    const imgs = new Array(FRAMES);
-    let want = 0;
-    let shown = -1;
+    const conn = navigator.connection;
+    // data saver / very slow network: every 4th frame only (the cross-fade still keeps it moving)
+    const lite = !!(conn && (conn.saveData || /(^|-)2g$/.test(conn.effectiveType || '')));
+    const ctrl = new AbortController();
+
+    const state = new Uint8Array(FRAMES); // 0 = to fetch, 1 = fetching, 2 = have the bytes, 3 = gave up
+    const fails = new Uint8Array(FRAMES);
+    const blobs = new Array(FRAMES);
+    const ready = new Map(); // decoded frames, ready to draw: index → ImageBitmap | HTMLImageElement
+    const decoding = new Set();
+    const broken = new Set();
+    let inflight = 0;
+    let loading = false;
+    let alive = true;
+
+    let target = 0; // frame the scroll position asks for (fractional)
+    let cur = 0; // frame on screen; glides after target
+    let visible = false;
     let raf = 0;
-    let started = false;
+    let last = 0;
+    let drawn = '';
+    let cssW = 0;
+    let cssH = 0;
+    let uiNow = { city: 0, ending: false, hint: true };
 
-    const nearestLoaded = (i) => {
-      for (let d = 0; d < FRAMES; d++) {
-        if (imgs[i - d]?.complete && imgs[i - d].naturalWidth) return imgs[i - d];
-        if (imgs[i + d]?.complete && imgs[i + d].naturalWidth) return imgs[i + d];
+    const allowed = (i) => (reduce.matches ? i === FRAMES - 1 : !lite || i % 4 === 0 || i === FRAMES - 1);
+
+    // ---- download: frames around the viewer first, then coarse → fine passes over the whole story
+    const ORDER = [FRAMES - 1];
+    const queued = new Set(ORDER);
+    [8, 4, 2, 1].forEach((step) => {
+      for (let i = 0; i < FRAMES; i += step) if (!queued.has(i)) { queued.add(i); ORDER.push(i); }
+    });
+    let orderPos = 0;
+    const nextToFetch = () => {
+      const c = Math.round(visible ? cur : target);
+      for (let d = 0; d <= 16; d++) {
+        const a = c + d;
+        if (a < FRAMES && !state[a] && allowed(a)) return a;
+        const b = c - d;
+        if (d <= 6 && b >= 0 && !state[b] && allowed(b)) return b;
       }
-      return null;
+      while (orderPos < ORDER.length && (state[ORDER[orderPos]] || !allowed(ORDER[orderPos]))) orderPos++;
+      return orderPos < ORDER.length ? ORDER[orderPos] : -1;
+    };
+    const pump = () => {
+      while (loading && alive && inflight < 6) {
+        const i = nextToFetch();
+        if (i < 0) return;
+        state[i] = 1;
+        inflight++;
+        fetch(src(size, i), { signal: ctrl.signal })
+          .then((res) => {
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res.blob();
+          })
+          .then((blob) => {
+            blobs[i] = blob;
+            state[i] = 2;
+            if (visible) kick();
+          })
+          .catch(() => {
+            fails[i]++;
+            state[i] = fails[i] < 3 ? 0 : 3;
+          })
+          .finally(() => {
+            inflight--;
+            pump();
+          });
+      }
+    };
+    const startLoading = () => {
+      if (loading) return;
+      loading = true;
+      pump();
     };
 
-    const draw = () => {
-      raf = 0;
-      const img = nearestLoaded(want);
-      if (!img) return;
-      const w = canvas.clientWidth;
-      const h = canvas.clientHeight;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-        canvas.width = Math.round(w * dpr);
-        canvas.height = Math.round(h * dpr);
-        shown = -1;
-      }
-      if (shown === img) return;
-      shown = img;
-      const cw = canvas.width;
-      const ch = canvas.height;
-      const ir = img.naturalWidth / img.naturalHeight;
-      let dw, dh, dx, dy;
-      if (cw / ch >= 1) {
-        // landscape: cover the screen
-        if (cw / ch > ir) { dw = cw; dh = cw / ir; } else { dh = ch; dw = ch * ir; }
-        dx = (cw - dw) / 2;
-        dy = (ch - dh) / 2;
-      } else {
-        // portrait phone: a band across the middle, centred on the truck (or on the letters at the end)
-        dh = ch * 0.5;
-        dw = dh * ir;
-        const focus = want >= END_TEXT_FROM - 4 ? 0.5 : 0.62;
-        dx = Math.min(0, Math.max(cw - dw, cw / 2 - dw * focus));
-        dy = (ch - dh) / 2;
-      }
-      ctx.fillStyle = '#121213';
-      ctx.fillRect(0, 0, cw, ch);
-      ctx.drawImage(img, dx, dy, dw, dh);
-    };
-    const schedule = () => { if (!raf) raf = requestAnimationFrame(draw); };
-
-    const load = (i) => {
-      if (imgs[i]) return;
+    // ---- decode off the main thread, only a window of frames around the one on screen
+    const toImage = (blob) => new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(blob);
       const im = new Image();
-      im.decoding = 'async';
-      im.onload = () => { if (Math.abs(i - want) < 6 || shown === -1) schedule(); };
-      im.src = src(size, i);
-      imgs[i] = im;
+      im.src = url;
+      im.decode().then(() => resolve(im), reject).finally(() => URL.revokeObjectURL(url));
+    });
+    const decode = (i) => {
+      decoding.add(i);
+      const blob = blobs[i];
+      const job = typeof createImageBitmap === 'function'
+        ? createImageBitmap(blob).catch(() => toImage(blob))
+        : toImage(blob);
+      job.then((img) => {
+        decoding.delete(i);
+        if (!alive) { img.close?.(); return; }
+        ready.set(i, img);
+        if (visible) kick();
+      }, () => {
+        decoding.delete(i);
+        broken.add(i);
+      });
     };
-    const loadAll = () => {
-      if (started) return;
-      started = true;
-      // coarse pass first (every 10th frame) so any scroll position has something close, then fill in
-      for (let i = 0; i < FRAMES; i += 10) load(i);
-      let i = 0;
-      const next = () => {
-        for (let k = 0; k < 6 && i < FRAMES; k++, i++) load(i);
-        if (i < FRAMES) setTimeout(next, 30);
-      };
-      next();
+    const decodable = (i) => i >= 0 && i < FRAMES && state[i] === 2 && !ready.has(i) && !decoding.has(i) && !broken.has(i);
+    const ensure = () => {
+      const c = Math.round(cur);
+      const dir = target >= cur ? 1 : -1;
+      const t = Math.round(target);
+      const want = [t, t + dir]; // where a big jump will land
+      for (let d = 0; d <= AHEAD; d++) {
+        want.push(c + dir * d);
+        if (d && d <= BEHIND) want.push(c - dir * d);
+      }
+      for (const i of want) {
+        if (decoding.size >= 3) break;
+        if (decodable(i)) decode(i);
+      }
+      for (const [i, img] of ready) {
+        if (Math.abs(i - c) > KEEP && Math.abs(i - t) > 2) {
+          img.close?.();
+          ready.delete(i);
+        }
+      }
     };
 
-    const onScroll = () => {
+    // ---- draw: the frame below the position, the next one faded in on top
+    const pick = () => {
+      const c0 = Math.floor(cur);
+      let lo = -1;
+      let hi = -1;
+      for (let i = c0; i >= 0 && i >= c0 - 8; i--) if (ready.has(i)) { lo = i; break; }
+      for (let i = c0 + 1; i < FRAMES && i <= c0 + 8; i++) if (ready.has(i)) { hi = i; break; }
+      if (lo >= 0 && hi >= 0) return [lo, hi, (cur - lo) / (hi - lo)];
+      if (lo >= 0 || hi >= 0) return [lo >= 0 ? lo : hi, -1, 0];
+      let best = -1;
+      for (const i of ready.keys()) if (best < 0 || Math.abs(i - cur) < Math.abs(best - cur)) best = i;
+      return [best, -1, 0];
+    };
+    const draw = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const bw = Math.round(cssW * dpr);
+      const bh = Math.round(cssH * dpr);
+      if (!bw || !bh) return;
+      if (canvas.width !== bw || canvas.height !== bh) {
+        canvas.width = bw;
+        canvas.height = bh;
+        ctx.fillStyle = '#121213';
+        ctx.fillRect(0, 0, bw, bh);
+        drawn = '';
+      }
+      const [a, b, t] = pick();
+      if (a < 0) return;
+      const alpha = b >= 0 ? Math.round(t * 48) / 48 : 0;
+      const portrait = bw < bh;
+      const swing = smooth((cur - SWING[0]) / (SWING[1] - SWING[0]));
+      const focus = 0.62 - 0.13 * swing;
+      const key = `${a}|${alpha ? b : -1}|${alpha}|${bw}x${bh}|${portrait ? focus.toFixed(3) : ''}`;
+      if (key === drawn) return;
+      drawn = key;
+      const A = ready.get(a);
+      const ir = (A.naturalWidth || A.width) / (A.naturalHeight || A.height);
+      let dw;
+      let dh;
+      let dx;
+      let dy;
+      if (!portrait) {
+        // landscape: cover the screen
+        if (bw / bh > ir) { dw = bw; dh = bw / ir; } else { dh = bh; dw = bh * ir; }
+        dx = (bw - dw) / 2;
+        dy = (bh - dh) / 2;
+      } else {
+        // portrait phone: a band across the middle, centred on the truck; at the end a little smaller so the
+        // whole "ALL OVER INDIA DELIVERY" fits the narrow screen
+        dh = bh * (0.5 - 0.08 * swing);
+        dw = dh * ir;
+        dx = Math.min(0, Math.max(bw - dw, bw / 2 - dw * focus));
+        dy = (bh - dh) / 2;
+        ctx.fillStyle = '#121213';
+        ctx.fillRect(0, 0, bw, bh);
+      }
+      ctx.globalAlpha = 1;
+      ctx.drawImage(A, dx, dy, dw, dh);
+      if (alpha > 0) {
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(ready.get(b), dx, dy, dw, dh);
+        ctx.globalAlpha = 1;
+      }
+    };
+
+    const syncUi = () => {
+      const next = { city: cityIndex(cur), ending: cur >= END_TEXT_FROM, hint: cur < 3 };
+      if (next.city !== uiNow.city || next.ending !== uiNow.ending || next.hint !== uiNow.hint) {
+        uiNow = next;
+        setUi(next);
+      }
+    };
+
+    // ---- the loop: runs only while the picture is catching up (or a frame just arrived)
+    const tick = (now) => {
+      raf = 0;
+      const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
+      last = now;
+      const gap = target - cur;
+      cur = Math.abs(gap) < 0.01 ? target : cur + gap * (1 - Math.exp(-FOLLOW * dt));
+      ensure();
+      draw();
+      syncUi();
+      if (cur !== target) raf = requestAnimationFrame(tick);
+      else last = 0;
+    };
+    function kick() {
+      if (!raf && visible && alive) raf = requestAnimationFrame(tick);
+    }
+
+    const measure = () => {
       const r = section.getBoundingClientRect();
       const total = r.height - window.innerHeight;
       const p = total > 0 ? Math.min(1, Math.max(0, -r.top / total)) : 1;
-      const f = reduce.matches ? FRAMES - 1 : Math.round(p * (FRAMES - 1));
-      if (f !== want) {
-        want = f;
-        setFrame(f);
-        schedule();
-      }
+      target = reduce.matches ? FRAMES - 1 : Math.min(1, p / (1 - HOLD)) * (FRAMES - 1);
+    };
+    const onScroll = () => {
+      measure();
+      kick();
     };
 
-    const io = new IntersectionObserver(([e]) => {
-      if (e.isIntersecting) {
-        load(reduce.matches ? FRAMES - 1 : 0);
-        loadAll();
+    // start downloading ~3 screens before the story comes into view
+    const nearIo = new IntersectionObserver(([e]) => { if (e.isIntersecting) startLoading(); },
+      { rootMargin: '300% 0px' });
+    // (nearly) on screen: decode + draw; arriving from above or below, the picture starts where the scroll is
+    const visIo = new IntersectionObserver(([e]) => {
+      const was = visible;
+      visible = e.isIntersecting;
+      if (visible && !was) {
+        measure();
+        cur = target;
+        drawn = '';
+        kick();
       }
-    }, { rootMargin: '150% 0px' });
-    io.observe(section);
+    }, { rootMargin: '25% 0px' });
+    const ro = new ResizeObserver(([e]) => {
+      cssW = e.contentRect.width;
+      cssH = e.contentRect.height;
+      drawn = '';
+      measure();
+      kick();
+    });
+    nearIo.observe(section);
+    visIo.observe(section);
+    ro.observe(canvas);
 
-    const onReduce = () => { setReduced(reduce.matches); onScroll(); schedule(); };
+    const onReduce = () => {
+      setReduced(reduce.matches);
+      measure();
+      cur = target;
+      drawn = '';
+      orderPos = 0;
+      pump();
+      kick();
+    };
     setReduced(reduce.matches);
+    measure();
+    cur = target;
     window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', schedule);
     reduce.addEventListener('change', onReduce);
-    onScroll();
     return () => {
-      io.disconnect();
+      alive = false;
+      ctrl.abort();
+      nearIo.disconnect();
+      visIo.disconnect();
+      ro.disconnect();
       window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', schedule);
       reduce.removeEventListener('change', onReduce);
       if (raf) cancelAnimationFrame(raf);
+      ready.forEach((img) => img.close?.());
+      ready.clear();
     };
   }, []);
 
-  const city = cityIndex(frame);
-  const ending = frame >= END_TEXT_FROM;
+  const { city, ending, hint } = ui;
 
   return (
     <section ref={sectionRef} className={`sx-road${reduced ? ' is-static' : ''}`} aria-labelledby="sx-road-title">
@@ -166,7 +351,7 @@ export default function RoadStory() {
             </li>
           ))}
         </ol>
-        {!reduced && frame < 4 && <p className="sx-road-hint" aria-hidden="true">Scroll to drive</p>}
+        {!reduced && hint && <p className="sx-road-hint" aria-hidden="true">Scroll to drive</p>}
       </div>
     </section>
   );

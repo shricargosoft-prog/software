@@ -8,6 +8,10 @@ const nextConfig = {
   async rewrites() {
     return [{ source: '/api/:path*', destination: `${BACKEND_URL}/api/:path*` }];
   },
+  // the scroll-story frames never change under the same URL (RoadStory.js adds ?v=N): cache them for a year
+  async headers() {
+    return [{ source: '/road/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] }];
+  },
 };
 
 export default nextConfig;

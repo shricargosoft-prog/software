@@ -5,7 +5,7 @@ Jamnagar → Rajkot → Ahmedabad → Vadodara → Surat, then "ALL OVER INDIA D
 The website scrubs these frames with the scroll (pre-rendered; no live 3D in the browser).
 
   blender -b -P road_scene.py -- --assets <road dir> --hero-assets <hero dir> --frames <outdir>
-          [--start 0 --end 149] [--only 0,60] [--test] [--save road.blend] [--no-render]
+          [--start 0 --end 239] [--only 0,60] [--test] [--save road.blend] [--no-render]
 
 <road dir>: Poly Haven CC0 asphalt_02_{diff,rough,nor_gl}_2k.jpg, brown_mud_dry_{diff,rough,nor_gl}_2k.jpg,
             tree/island_tree_02_1k.gltf (+ .bin + textures/), zalando800.ttf (Zalando Sans 800, OFL)
@@ -28,7 +28,7 @@ ROAD = os.path.abspath(arg('--assets', '.'))
 HERO = os.path.abspath(arg('--hero-assets', ROAD))
 FRAMES_DIR = arg('--frames', os.path.join(HERE, 'road_frames'))
 TEST = '--test' in argv
-N = 150                                   # frames in the story
+N = 240                                   # frames in the story (~1.8 m of travel per frame: reads as motion)
 START, END = int(arg('--start', 0)), int(arg('--end', N - 1))
 ONLY = [int(x) for x in arg('--only', '').split(',') if x != '']
 
@@ -254,7 +254,9 @@ def tree(x, y, h):
     e.location, e.scale, e.rotation_euler = (x, y, 0), (s, s, s), (0, 0, random.uniform(0, 6.28))
     link(e)
 random.seed(5)
-for side, y0, y1 in ((-1, 14, 34), (1, 15, 30)):
+# the chase camera rides at y ≈ -20: trees on our side stand well behind it (seen only in the end shot);
+# a tree right beside the lens would jump across the frame from one frame to the next
+for side, y0, y1 in ((-1, 32, 60), (1, 15, 30)):
     x = X_A
     while x > X_B:
         if random.random() < 0.75:
@@ -312,13 +314,14 @@ def building(x, y, w, d, h):
                  (x + random.uniform(-w / 3, w / 3), y + random.uniform(-d / 3, d / 3), h + 1.2), M['tank'], verts=20)
     return o
 
-# (name, distance from the start along the road, tallest building)
-CITIES = [('JAMNAGAR', 28, 32), ('RAJKOT', 150, 45), ('AHMEDABAD', 280, 75), ('VADODARA', 410, 50), ('SURAT', 540, 70)]
+# (name, distance from the start along the road, tallest building). Close together on purpose: the whole
+# drive is ~240 m, so one frame moves the truck only ~1.8 m and the scrubbed frames read as smooth motion.
+CITIES = [('JAMNAGAR', 22, 32), ('RAJKOT', 77, 45), ('AHMEDABAD', 132, 75), ('VADODARA', 187, 50), ('SURAT', 242, 70)]
 random.seed(21)
 for name, dist, hmax in CITIES:
-    cx = -dist - 70                                # the skyline sits a little beyond the sign
-    for i in range(46):
-        x = cx + random.uniform(-80, 80)
+    cx = -dist - 45                                # the skyline sits a little beyond the sign
+    for i in range(24):
+        x = cx + random.uniform(-40, 40)
         y = random.uniform(75, 330) if random.random() < 0.85 else -random.uniform(90, 260)
         far = (abs(y) - 70) / 260
         h = random.uniform(9, 18) + random.random() ** 2 * (hmax - 12) * (0.5 + 0.5 * far)
@@ -356,16 +359,16 @@ letters = []
 for i, (line, size, z) in enumerate((('ALL OVER INDIA', 3.2, 4.6), ('DELIVERY', 4.3, 0.0))):
     o = font_text(f'letters_{i}', line, size, (0, 0, 0), FACE_PX, M['letters'], extrude=0.45, bevel=0.03)
     o.data.align_y = 'BOTTOM'
-    letters.append((o, z))
+    letters.append((o, z, z + 0.72 * size + 0.6))   # (object, resting height, how deep it starts below the road)
 
 # ---------------------------------------------------------------- smoke from the exhaust (volume puffs)
-def smoke_material(name):
+def smoke_material(name, color=(0.42, 0.41, 0.4)):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
     nt.nodes.remove(nt.nodes['Principled BSDF'])
     vol = nt.nodes.new('ShaderNodeVolumePrincipled')
-    vol.inputs['Color'].default_value = (0.42, 0.41, 0.4, 1)
+    vol.inputs['Color'].default_value = (*color, 1)
     co = nt.nodes.new('ShaderNodeTexCoord')
     nz = nt.nodes.new('ShaderNodeTexNoise')
     nz.inputs['Scale'].default_value = 1.6
@@ -393,13 +396,18 @@ def smoke_material(name):
     nt.links.new(d2.outputs['Value'], vol.inputs['Density'])
     nt.links.new(vol.outputs['Volume'], nt.nodes['Material Output'].inputs['Volume'])
     return m
-PUFFS = []
-for i in range(10):
-    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=1.0, location=(0, 0, -100))
-    o = bpy.context.active_object
-    o.name = f'puff_{i}'
-    o.data.materials.append(smoke_material(f'smoke_{i}'))
-    PUFFS.append(o)
+def puffs(prefix, count, color=(0.42, 0.41, 0.4)):
+    out = []
+    for i in range(count):
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=1.0, location=(0, 0, -100))
+        o = bpy.context.active_object
+        o.name = f'{prefix}_{i}'
+        o.data.materials.append(smoke_material(f'{prefix}_mat_{i}', color))
+        out.append(o)
+    return out
+PUFFS = puffs('puff', 10)
+# dust kicked up where the letters break through the road
+DUST = puffs('dust', 12, color=(0.74, 0.64, 0.52))
 
 # ---------------------------------------------------------------- sky, sun
 world = bpy.data.worlds.new('sky')
@@ -426,18 +434,29 @@ sun.data.energy = 3.6
 sun.data.angle = math.radians(1.2)
 sun.data.color = (1.0, 0.8, 0.6)
 
+
 # ---------------------------------------------------------------- motion over the story
 def smooth(x):
     x = max(0.0, min(1.0, x))
     return x * x * (3 - 2 * x)
 
-ACC0, ACC1 = 10, 34            # truck pulls away
-CAM_STOP0, CAM_STOP1 = 116, 134
-SURAT_F = 112
+# frame plan (N = 240): the engine starts (smoke), the truck pulls away and passes the five signs ~30 frames
+# apart, the camera slows to a stop and turns down the road, the truck drives off, the letters rise behind it.
+ACC0, ACC1 = 14, 50            # the truck pulls away
+SURAT_F = 160                  # the truck's nose reaches the last sign here
+CAM_STOP0, CAM_STOP1 = 166, 198
+NOSE = 6.3                     # truck origin → front bumper
+RISE0, RISE_STEP, RISE_LEN = 200, 7, 26            # letters: first line starts, the next one later, duration
+SMOKE_BORN0, SMOKE_EVERY = 4, 3.2
+def smoke_plan(i):                 # (life, strength): dark short puffs at the start, then a light trail
+    return (24, 2.4) if i < 4 else (36, 0.8)
+TRUCK_Y = -7.2
 def speed_shape(f):
     return smooth((f - ACC0) / (ACC1 - ACC0))
-V = (CITIES[-1][1] + 6) / sum(speed_shape(f) for f in range(SURAT_F))
+V = (CITIES[-1][1] - NOSE) / sum(speed_shape(f) for f in range(SURAT_F))
 def truck_dist(f):
+    if f <= 0:
+        return 0.0
     return V * sum(speed_shape(k) for k in range(int(f))) + V * speed_shape(f) * (f - int(f))
 def cam_dist(f):
     if f <= CAM_STOP0:
@@ -448,8 +467,29 @@ def cam_dist(f):
     return base + V * (u - u * u / (2 * span))         # speed eases V → 0
 CAM_END = cam_dist(CAM_STOP1)
 LETTER_X = -(CAM_END + 30)
+def nose_passes(dist):
+    return next((f for f in range(N) if truck_dist(f) + NOSE >= dist), None)
+print(f'TIMING V = {V:.2f} m/frame')
+for name, dist, _ in CITIES:
+    print('TIMING city', name, 'sign passed at frame', nose_passes(dist))
+print('TIMING letters at x', round(LETTER_X, 1), '- truck nose passes them at frame', nose_passes(-LETTER_X),
+      ', its tail at', nose_passes(-LETTER_X + NOSE + g['CX1']))
 
-TRUCK_Y = -7.2
+# a far skyline down the road, behind the letters (the end shot looks that way)
+random.seed(33)
+for i in range(36):
+    x = LETTER_X - random.uniform(160, 460)
+    y = random.choice((-1, 1)) * random.uniform(45, 240)
+    h = random.uniform(12, 26) + random.random() ** 2 * 50
+    building(x, y, random.uniform(14, 30), random.uniform(14, 28), h)
+
+# dust where each line of letters breaks through the road: (born, life, strength, x, y)
+random.seed(44)
+DUST_PLAN = [(204 + j * 1.4, 24, 3.2, LETTER_X + random.uniform(-0.6, 1.8), TRUCK_Y + 1.5 + (j - 2.5) * 4.6 + random.uniform(-1, 1))
+             for j in range(6)] + \
+            [(215 + j * 2.0, 20, 2.6, LETTER_X + random.uniform(-0.6, 1.8), TRUCK_Y + 1.5 + (j - 2.5) * 3.8 + random.uniform(-1, 1))
+             for j in range(6)]
+
 cam_data = bpy.data.cameras.new('cam')
 cam_data.lens = 22
 cam_data.clip_end = 3000
@@ -459,44 +499,77 @@ scene.camera = cam
 CAM_OFF = Vector((7.5, -12.5, 2.9))
 LOOK_OFF = Vector((-7.5, 2.8, 2.7))
 
+def set_density(o, value):
+    o.data.materials[0].node_tree.nodes['density'].outputs[0].default_value = value
+
+cam_euler = None
 def pose(f):
+    global cam_euler
     d = truck_dist(f)
     truck.location = (-d, TRUCK_Y, 0)
-    # wheels: a believable spin (true speed would strobe at this frame step)
-    spin = -0.55 * sum(speed_shape(k) for k in range(int(f)))
+    # wheels roll at their true speed: the motion blur smears them the way a real camera does
     for w in wheels.values():
-        w.rotation_euler = (0, spin, 0)
+        w.rotation_euler = (0, -d / 0.53, 0)
     cd = cam_dist(f)
     base = Vector((-cd, TRUCK_Y, 0))
     chase_pos, chase_look = base + CAM_OFF, base + LOOK_OFF
     # at the end the camera swings round to face the road ahead, where the letters rise
-    end_pos = Vector((LETTER_X + 27, TRUCK_Y - 2.0, 3.8))
-    end_look = Vector((LETTER_X, TRUCK_Y + 1.5, 4.0))
-    k = smooth((f - CAM_STOP0) / (CAM_STOP1 - CAM_STOP0 + 4))
+    end_pos = Vector((LETTER_X + 22, TRUCK_Y - 1.6, 3.5))
+    end_look = Vector((LETTER_X, TRUCK_Y + 1.5, 3.7))
+    k = smooth((f - CAM_STOP0) / (CAM_STOP1 - CAM_STOP0 + 6))
     cam.location = chase_pos.lerp(end_pos, k)
     look = chase_look.lerp(end_look, k)
-    cam.rotation_euler = (look - cam.location).to_track_quat('-Z', 'Y').to_euler()
-    # letters rise from under the road in front of the stopped camera
-    for i, (o, z) in enumerate(letters):
-        rise = smooth((f - 120 - 6 * i) / 20)
-        o.location = (LETTER_X, TRUCK_Y + 1.5, z - (1 - rise) * 9.5)
+    q = (look - cam.location).to_track_quat('-Z', 'Y')
+    cam.rotation_euler = q.to_euler('XYZ', cam_euler) if cam_euler is not None else q.to_euler('XYZ')
+    cam_euler = cam.rotation_euler.copy()
+    # letters rise from under the road in front of the stopped camera, after the truck has gone through
+    for i, (o, z, depth) in enumerate(letters):
+        rise = smooth((f - RISE0 - RISE_STEP * i) / RISE_LEN)
+        o.location = (LETTER_X, TRUCK_Y + 1.5, z - (1 - rise) * depth)
         o.hide_render = rise <= 0.001
-    # smoke: a dark puff when the engine starts, then a thin trail while accelerating
-    stack = Vector(truck.location) + STACK_TOP
+    # smoke: a dark puff when the engine starts, then a thin trail while accelerating. Each puff stays where
+    # it was puffed out; before and after its life it waits there hidden (no jump for the motion blur to smear)
     for i, pf in enumerate(PUFFS):
-        born = 5 + i * 2.4
+        born = SMOKE_BORN0 + i * SMOKE_EVERY
+        life, strength = smoke_plan(i)
         age = f - born
-        dens = pf.data.materials[0].node_tree.nodes['density'].outputs[0]
-        if age < 0 or age > 26:
-            pf.hide_render = True
-            continue
-        pf.hide_render = False
-        r = 0.4 + 0.22 * age
-        drift = Vector((truck_dist(born) - truck_dist(f), 0, 0))       # stays where it was puffed out
-        pf.location = stack + drift + Vector((0.12 * age, -0.05 * age, 0.09 * age + r * 0.6))
+        a = min(max(age, 0.0), life)
+        r = 0.35 + 0.12 * a
+        spot = Vector((-truck_dist(born), TRUCK_Y, 0)) + STACK_TOP
+        pf.location = spot + Vector((0.08 * a, -0.03 * a, 0.06 * a + r * 0.6))
         pf.scale = (r, r, r * 0.9)
-        strength = (2.6 if i < 4 else 1.1) * (1 - age / 26) ** 1.6
-        dens.default_value = strength
+        pf.hide_render = not (0 <= age <= life)
+        set_density(pf, strength * (1 - a / life) ** 2.0)
+    for dp, (born, life, strength, x0, y0) in zip(DUST, DUST_PLAN):
+        age = f - born
+        a = min(max(age, 0.0), life)
+        r = 0.9 + 0.16 * a
+        dp.location = (x0 + 0.06 * a, y0, 0.15 + 0.03 * a + r * 0.32)
+        dp.scale = (r, r * 1.4, r * 0.6)
+        dp.hide_render = not (0 <= age <= life)
+        set_density(dp, strength * (1 - a / life) ** 1.6)
+
+# bake the motion into keys for every frame: Cycles reads them between frames for real motion blur
+edit_prefs = bpy.context.preferences.edit
+old_interp = edit_prefs.keyframe_new_interpolation_type
+edit_prefs.keyframe_new_interpolation_type = 'LINEAR'
+for f in range(-1, N + 1):
+    pose(f)
+    truck.keyframe_insert('location', frame=f)
+    cam.keyframe_insert('location', frame=f)
+    cam.keyframe_insert('rotation_euler', frame=f)
+    for w in wheels.values():
+        w.keyframe_insert('rotation_euler', frame=f)
+    for o, _, _ in letters:
+        o.keyframe_insert('location', frame=f)
+        o.keyframe_insert('hide_render', frame=f)
+    for pf in PUFFS + DUST:
+        pf.keyframe_insert('location', frame=f)
+        pf.keyframe_insert('scale', frame=f)
+        pf.keyframe_insert('hide_render', frame=f)
+        pf.data.materials[0].node_tree.nodes['density'].outputs[0].keyframe_insert('default_value', frame=f)
+edit_prefs.keyframe_new_interpolation_type = old_interp
+scene.frame_start, scene.frame_end = 0, N - 1
 
 # ---------------------------------------------------------------- render
 r = scene.render
@@ -504,6 +577,8 @@ r.engine = 'CYCLES'
 r.resolution_x, r.resolution_y = (640, 360) if TEST else (1280, 720)
 r.resolution_percentage = 100
 r.use_persistent_data = True
+r.use_motion_blur = True
+r.motion_blur_shutter = 0.35       # blur over a third of the step: bridges frame to frame, signs stay readable
 scene.view_settings.view_transform = 'AgX'
 scene.view_settings.look = 'AgX - Punchy'
 scene.view_settings.exposure = -0.15
@@ -524,12 +599,12 @@ except Exception as e:
 r.image_settings.file_format = 'PNG'
 
 if arg('--save'):
-    pose(0)
+    scene.frame_set(0)
     bpy.ops.wm.save_as_mainfile(filepath=arg('--save'))
 if '--no-render' not in argv:
     os.makedirs(FRAMES_DIR, exist_ok=True)
     for f in (ONLY or range(START, END + 1)):
-        pose(f)
+        scene.frame_set(f)
         r.filepath = os.path.join(FRAMES_DIR, f'road_{f:03d}.png')
         bpy.ops.render.render(write_still=True)
         print('FRAME', f, flush=True)
