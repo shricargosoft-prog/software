@@ -47,30 +47,22 @@ export function InstallButton({ className, children, onDone }) {
   );
 }
 
-// Small card at the bottom of the website on phones. It comes late, so it never covers the Track box
-// on the first screen or a login form, stays away while typing, and after "Not now" does not come back for 30 days.
+const SHOW_AFTER_MS = 5000; // after the website was opened
+
+// Small card at the bottom of the website on phones, 5 seconds after someone comes in. Not on a login
+// form and not while typing; after "Not now" it does not come back for 30 days.
 export default function InstallCard() {
   const { mode } = useInstall();
   const pathname = usePathname();
-  const home = pathname === '/';
   const form = pathname.startsWith('/login/') || pathname === '/forgot-password';
   const [show, setShow] = useState(false);
 
   useEffect(() => {
     setShow(false);
     if (!mode || form || installDismissed()) return undefined;
-    if (!home) {
-      const t = setTimeout(() => setShow(true), 2500);
-      return () => clearTimeout(t);
-    }
-    const onScroll = () => {
-      if (window.scrollY < window.innerHeight * 0.8) return;
-      setShow(true);
-      window.removeEventListener('scroll', onScroll);
-    };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, [mode, home, form]);
+    const t = setTimeout(() => setShow(true), Math.max(0, SHOW_AFTER_MS - performance.now()));
+    return () => clearTimeout(t);
+  }, [mode, form]);
 
   if (!mode || !show) return null;
   const close = () => { dismissInstall(); setShow(false); };
