@@ -29,7 +29,7 @@ const OPERATIONS = {
   ],
 };
 const MIS = { label: 'MIS Report', href: '/mis-report', icon: 'report' };
-const ACB = { label: 'ACB', href: '/acb', icon: 'expenses' }; // Account Client Bill
+const BILL = { label: 'Bill', icon: 'expenses', items: [['/acb', 'ACB', 'account']] }; // ACB = Account Client Bill
 const MONEY = {
   label: 'Clients & money',
   icon: 'clients',
@@ -49,8 +49,8 @@ const ADMIN = {
   ],
 };
 const NAV = {
-  ADMIN: [DASHBOARD, BOOKINGS, OPERATIONS, MIS, ACB, MONEY, ADMIN],
-  BRANCH: [DASHBOARD, BOOKINGS, OPERATIONS, MIS, ACB, MONEY],
+  ADMIN: [DASHBOARD, BOOKINGS, OPERATIONS, MIS, BILL, MONEY, ADMIN],
+  BRANCH: [DASHBOARD, BOOKINGS, OPERATIONS, MIS, BILL, MONEY],
   PARTY: [{ label: 'My Shipments', href: '/party', icon: 'box' }],
 };
 
