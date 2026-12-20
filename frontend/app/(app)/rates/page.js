@@ -6,7 +6,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { RoleGate, useAuth } from '@/components/AuthProvider';
 import Combobox from '@/components/Combobox';
 import Icon from '@/components/Icon';
-import { api, apiSWR, formatINR } from '@/lib/api';
+import { api, apiSWR, formatINR, formatNumber } from '@/lib/api';
 import { INDIA_LOCATIONS, STATES } from '@/lib/india-locations';
 import { partyLabels } from '@/lib/parties';
 
@@ -54,6 +54,7 @@ function ClientList({ clients, isAdmin }) {
                   <td>
                     {c.rates.length ? c.rates.slice(0, 3).map((r) => <span key={r.id} className="rate-chip">{r.city || r.state || 'Others'} <b>{formatINR(r.rate)}</b></span>) : <span className="muted">No rate yet</span>}
                     {c.rates.length > 3 && <span className="muted small">+{c.rates.length - 3} more</span>}
+                    {(fuelText(c.charges) || docketText(c.charges)) && <div className="cell-sub">{[fuelText(c.charges) && `Fuel ${fuelText(c.charges)}`, docketText(c.charges) && `Docket ${docketText(c.charges)}`].filter(Boolean).join(' · ')}</div>}
                   </td>
                   <td className="num"><Link href={`/rates?party=${c.id}`} className="secondary-btn tool-btn" aria-label={`Rates of ${c.name}`}>{isAdmin ? 'Set rates' : 'See rates'}</Link></td>
                 </tr>
@@ -63,6 +64,72 @@ function ClientList({ clients, isAdmin }) {
         )}
       </section>
     </>
+  );
+}
+
+const fuelText = (c) => (c.fuelAmount !== null ? `${formatINR(c.fuelAmount)} per docket` : c.fuelPercent !== null ? `${formatNumber(c.fuelPercent)}% of freight` : null);
+const docketText = (c) => (c.docketCharge !== null ? `${formatINR(c.docketCharge)} per docket` : null);
+
+// Fuel and docket charge of the client: one value for every destination
+function FixedCharges({ client, isAdmin, generalFuel, onCharges }) {
+  const saved = client.charges;
+  const start = () => ({ fuel: String(saved.fuelAmount ?? saved.fuelPercent ?? ''), fuelType: saved.fuelAmount !== null ? 'AMOUNT' : 'PERCENT', docketCharge: String(saved.docketCharge ?? '') });
+  const [form, setForm] = useState(start);
+  const [errors, setErrors] = useState({});
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => { setForm({ ...form, [k]: e.target.value }); setErrors({}); setMsg(null); };
+
+  async function save(e) {
+    e.preventDefault();
+    setBusy(true);
+    setErrors({});
+    setMsg(null);
+    try {
+      const { charges } = await api(`/rates/${client.id}/charges`, { method: 'PUT', body: JSON.stringify(form) });
+      onCharges(client.id, charges);
+      setMsg({ type: 'success', text: 'Saved. Used for every destination of this client.' });
+    } catch (err) {
+      setErrors(err.fields || {});
+      setMsg({ type: 'error', text: err.message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const number = { type: 'number', min: '0', step: '0.01', inputMode: 'decimal', onWheel: (e) => e.currentTarget.blur() };
+  return (
+    <section className="card fixed-charges">
+      <h2>Fixed charges</h2>
+      <p className="muted small">The same for every destination.</p>
+      {!isAdmin && (
+        <dl className="profile">
+          <dt>Fuel charge</dt><dd>{fuelText(saved) || `${formatNumber(generalFuel)}% of freight (general)`}</dd>
+          <dt>Docket charge</dt><dd>{docketText(saved) || 'typed on the booking'}</dd>
+        </dl>
+      )}
+      {isAdmin && (
+        <form className="rate-add" onSubmit={save} noValidate>
+          <div className="field">
+            <label htmlFor="fix-fuel">Fuel charge</label>
+            <div className="fuel-box">
+              <input id="fix-fuel" {...number} placeholder={form.fuelType === 'PERCENT' ? String(generalFuel) : 'e.g. 50'} aria-invalid={Boolean(errors.fuel)} value={form.fuel} onChange={set('fuel')} />
+              <select aria-label="Fuel charge in" value={form.fuelType} onChange={set('fuelType')}>
+                <option value="PERCENT">% of freight</option>
+                <option value="AMOUNT">₹ per docket</option>
+              </select>
+            </div>
+          </div>
+          <label className="field rate-field">
+            <span>Docket charge (₹)</span>
+            <input {...number} placeholder="e.g. 50" aria-invalid={Boolean(errors.docketCharge)} value={form.docketCharge} onChange={set('docketCharge')} />
+          </label>
+          <button type="submit" className="primary-btn auto" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+        </form>
+      )}
+      {isAdmin && <p className="muted small rate-note">Empty fuel = {formatNumber(generalFuel)}% from Settings. Empty docket charge = typed on each booking.</p>}
+      {msg && <div className={`alert ${msg.type}`} role="status">{msg.text}</div>}
+    </section>
   );
 }
 
@@ -101,7 +168,7 @@ function RateRow({ rate: r, isAdmin, onSave, onRemove }) {
   );
 }
 
-function ClientRates({ client, clients, isAdmin, generalRate, onRates }) {
+function ClientRates({ client, clients, isAdmin, generalRate, generalFuel, onRates, onCharges }) {
   const [place, setPlace] = useState('');
   const [rate, setRate] = useState('');
   const [errors, setErrors] = useState({});
@@ -163,6 +230,7 @@ function ClientRates({ client, clients, isAdmin, generalRate, onRates }) {
   const hasOther = client.rates.some((r) => !r.state);
   return (
     <>
+      <div className="rates-top">
       {isAdmin && (
         <section className="card">
           <h2>Add a destination</h2>
@@ -194,6 +262,8 @@ function ClientRates({ client, clients, isAdmin, generalRate, onRates }) {
           )}
         </section>
       )}
+      <FixedCharges client={client} isAdmin={isAdmin} generalFuel={generalFuel} onCharges={onCharges} />
+      </div>
       {msg && <div className={`alert ${msg.type}`} role="status">{msg.text}</div>}
       <section className="card">
         <h2>Rates of {client.name}</h2>
@@ -221,7 +291,7 @@ function RatesPage() {
   const router = useRouter();
   const isAdmin = user.role === 'ADMIN';
   const wanted = Number(useSearchParams().get('party'));
-  const [data, setData] = useState(null); // { clients, generalRate }
+  const [data, setData] = useState(null); // { clients, generalRate, generalFuel }
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -229,7 +299,7 @@ function RatesPage() {
   }, []);
 
   const client = data?.clients.find((c) => c.id === wanted);
-  const onRates = (id, rates) => setData((d) => ({ ...d, clients: d.clients.map((c) => (c.id === id ? { ...c, rates } : c)) }));
+  const change = (id, part) => setData((d) => ({ ...d, clients: d.clients.map((c) => (c.id === id ? { ...c, ...part } : c)) }));
   return (
     <>
       <div className="page-header">
@@ -243,7 +313,7 @@ function RatesPage() {
       {!data && !error && <p className="muted">Loading…</p>}
       {data && !wanted && <ClientList clients={data.clients} isAdmin={isAdmin} />}
       {data && wanted > 0 && !client && <div className="alert error">Client not found</div>}
-      {client && <ClientRates key={client.id} client={client} clients={data.clients} isAdmin={isAdmin} generalRate={data.generalRate} onRates={onRates} />}
+      {client && <ClientRates key={client.id} client={client} clients={data.clients} isAdmin={isAdmin} generalRate={data.generalRate} generalFuel={data.generalFuel} onRates={(id, rates) => change(id, { rates })} onCharges={(id, charges) => change(id, { charges })} />}
     </>
   );
 }

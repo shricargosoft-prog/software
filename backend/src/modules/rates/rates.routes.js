@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { prisma } from '../../db.js';
 import { requireRole } from '../auth/session.js';
 import { getSettings } from '../settings/settings.service.js';
-import { clientsWithRates, copyRates, ratesOf, saveRate, validateRate } from './rates.service.js';
+import { chargesOf, clientsWithRates, copyRates, ratesOf, saveRate, validateCharges, validateRate } from './rates.service.js';
 
 export const ratesRouter = Router();
 
@@ -12,7 +12,7 @@ const exists = (id) => prisma.party.findUnique({ where: { id }, select: { id: tr
 
 ratesRouter.get('/', async (req, res) => {
   const [clients, settings] = await Promise.all([clientsWithRates(req.user), getSettings()]);
-  res.json({ clients, generalRate: settings.freightRate });
+  res.json({ clients, generalRate: settings.freightRate, generalFuel: settings.fuelPercent });
 });
 
 ratesRouter.use('/:partyId', requireRole('ADMIN'), async (req, res, next) => {
@@ -28,6 +28,15 @@ ratesRouter.put('/:partyId', async (req, res) => {
   await saveRate(req.partyId, data);
   console.log(`[rates] client ${req.partyId} changed by user ${req.user.id}`);
   res.json({ rates: await ratesOf(req.partyId) });
+});
+
+// PUT { fuel, fuelType, docketCharge }  ->  fixed charges for every destination
+ratesRouter.put('/:partyId/charges', async (req, res) => {
+  const { fields, data } = validateCharges(req.body);
+  if (Object.keys(fields).length) return res.status(400).json({ error: Object.values(fields)[0], fields });
+  const party = await prisma.party.update({ where: { id: req.partyId }, data });
+  console.log(`[rates] fixed charges of client ${req.partyId} changed by user ${req.user.id}`);
+  res.json({ charges: chargesOf(party) });
 });
 
 // POST { from: other client's id }

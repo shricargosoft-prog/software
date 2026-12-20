@@ -9,14 +9,34 @@ const plain = (r) => ({ id: r.id, state: r.state, city: r.city, rate: Number(r.r
 
 export const ratesOf = async (partyId) => (await prisma.clientRate.findMany({ where: { partyId }, select, orderBy })).map(plain);
 
+// Fixed fuel (either % or ₹) and docket charge of a client, the same for every destination; null = not fixed
+const orNull = (v) => (v === null ? null : Number(v));
+export const chargesOf = (p) => ({ fuelPercent: orNull(p.fuelPercent), fuelAmount: orNull(p.fuelAmount), docketCharge: orNull(p.docketCharge) });
+
+// { fuel, fuelType: 'PERCENT' | 'AMOUNT', docketCharge }; an empty box = not fixed, 0 = no charge
+export function validateCharges(body = {}) {
+  const fields = {};
+  const read = (key, max, text) => {
+    const v = String(body?.[key] ?? '').trim();
+    if (!v) return null;
+    const n = Math.round(Number(v) * 100) / 100;
+    if (!(n >= 0 && n <= max)) fields[key] = text;
+    return n;
+  };
+  const isAmount = body?.fuelType === 'AMOUNT';
+  const fuel = read('fuel', isAmount ? 100_000 : 100, isAmount ? 'Fuel charge must be 0 to 1,00,000' : 'Fuel charge must be 0 to 100 %');
+  const docketCharge = read('docketCharge', 100_000, 'Docket charge must be 0 to 1,00,000');
+  return { fields, data: { fuelPercent: isAmount ? null : fuel, fuelAmount: isAmount ? fuel : null, docketCharge } };
+}
+
 // Every client (branch login: its own) with its rates
 export async function clientsWithRates(user) {
   const parties = await prisma.party.findMany({
     where: user.role === 'BRANCH' ? { branchId: user.branch?.id ?? -1 } : {},
     orderBy: { name: 'asc' },
-    select: { id: true, name: true, isActive: true, branch: { select: { name: true, code: true } }, rates: { select, orderBy } },
+    select: { id: true, name: true, isActive: true, branch: { select: { name: true, code: true } }, fuelPercent: true, fuelAmount: true, docketCharge: true, rates: { select, orderBy } },
   });
-  return parties.map((p) => ({ ...p, rates: p.rates.map(plain) }));
+  return parties.map(({ fuelPercent, fuelAmount, docketCharge, rates, ...p }) => ({ ...p, charges: chargesOf({ fuelPercent, fuelAmount, docketCharge }), rates: rates.map(plain) }));
 }
 
 export function validateRate(body = {}) {

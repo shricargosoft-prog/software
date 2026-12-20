@@ -254,6 +254,10 @@ model Party {
   email         String?
   gstNumber     String?  @map("gst_number")
   gstType       GstType? @map("gst_type") // GST on its account bookings; empty = automatic from the destination state
+  // Fixed charges of its account bookings, the same for every destination (Rates page)
+  fuelPercent   Decimal? @map("fuel_percent") @db.Decimal(5, 2) // % of freight; empty (and no amount) = Settings
+  fuelAmount    Decimal? @map("fuel_amount") @db.Decimal(10, 2) // or ₹ per docket
+  docketCharge  Decimal? @map("docket_charge") @db.Decimal(10, 2) // ₹ per docket; empty = typed on the booking
   address       String? // billing address
   city          String?
   state         String?

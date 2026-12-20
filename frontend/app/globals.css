@@ -769,6 +769,13 @@ input.changed { border-color: #f79009; background: #fffaeb; }
 .rates-table input { width: 110px; text-align: right; padding: 5px 8px; }
 .rate-actions button + button { margin-left: 14px; }
 .rate-note { margin: 12px 0 0; max-width: 720px; }
+.rates-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 0 16px; align-items: stretch; }
+.fixed-charges > p { margin: -6px 0 10px; }
+.fixed-charges > .rate-note { margin: 12px 0 0; }
+.fixed-charges .alert { margin: 12px 0 0; }
+.fuel-box { display: flex; gap: 6px; }
+.fuel-box input { flex: 1 1 70px; min-width: 0; }
+.fuel-box select { flex: none; width: auto; }
 @media (max-width: 520px) {
   .rates-clients thead { display: none; }
   .rates-clients tr { display: block; padding: 8px 0; border-bottom: 1px solid #eaecf0; }

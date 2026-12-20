@@ -54,6 +54,17 @@ export function findClientRate(rates, state, city) {
   return (state && city && at(state, city)) || (state && at(state, '')) || at('', '') || null;
 }
 
+// Account booking: puts the client's own rate and fixed charges over the general ones.
+// charges: { fuelPercent, fuelAmount, docketCharge }, the same for every destination; null = not fixed
+export function applyClientTerms(input, settings, { rates = [], charges = {} } = {}) {
+  const ownRate = findClientRate(rates, input.destState, input.destCity);
+  return {
+    ownRate,
+    input: { ...input, customRate: null, customFuel: charges.fuelAmount ?? null, docketCharge: charges.docketCharge ?? input.docketCharge },
+    settings: { ...settings, freightRate: ownRate ? ownRate.rate : settings.freightRate, fuelPercent: charges.fuelPercent ?? settings.fuelPercent },
+  };
+}
+
 export function calculateBooking(input, settingsIn = DEFAULT_SETTINGS) {
   const settings = { ...DEFAULT_SETTINGS, ...settingsIn };
 

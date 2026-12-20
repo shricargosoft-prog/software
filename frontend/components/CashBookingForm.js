@@ -6,7 +6,7 @@ import Combobox from './Combobox';
 import { useAuth } from './AuthProvider';
 import { partyLabels } from '@/lib/parties';
 import { STATES, citiesOf } from '@/lib/india-locations';
-import { DEFAULT_SETTINGS, boxVolumetricWeight, calculateBooking, findClientRate, isFilledDimension, round2, toNum } from '@/lib/calc';
+import { DEFAULT_SETTINGS, boxVolumetricWeight, applyClientTerms, calculateBooking, isFilledDimension, round2, toNum } from '@/lib/calc';
 import { api, formatINR, formatKg, todayLocal } from '@/lib/api';
 
 let keySeq = 0;
@@ -92,7 +92,7 @@ export default function CashBookingForm({ mode = 'cash' }) {
   const { user, bookingBranch } = useAuth();
   const [form, setForm] = useState(emptyForm);
   const [parties, setParties] = useState([]);
-  const [rates, setRates] = useState({}); // account booking: client id -> its rates (Rates page)
+  const [terms, setTerms] = useState({}); // account booking: client id -> { rates, charges } (Rates page)
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [settingsError, setSettingsError] = useState('');
   const [errors, setErrors] = useState({});
@@ -131,7 +131,7 @@ export default function CashBookingForm({ mode = 'cash' }) {
     const load = () => {
       if (isAccount) {
         api('/rates')
-          .then((r) => setRates(Object.fromEntries(r.clients.map((c) => [c.id, c.rates]))))
+          .then((r) => setTerms(Object.fromEntries(r.clients.map((c) => [c.id, c]))))
           .catch((err) => setMessage({ type: 'error', text: `Could not load the client rates (${err.message})` }));
       }
       api('/settings')
@@ -151,10 +151,13 @@ export default function CashBookingForm({ mode = 'cash' }) {
   // GST: the type ticked on the client; otherwise the destination is compared with the booking branch's state
   const branchState = bookingBranch?.state || settings.branchState;
   const gstType = (isAccount && parties.find((p) => p.id === form.partyId)?.gstType) || null;
-  // Freight rate: the client's own rate for this destination; none = general rate from Settings
-  const ownRate = useMemo(() => (isAccount && form.partyId ? findClientRate(rates[form.partyId] || [], form.destState, form.destCity) : null), [isAccount, rates, form.partyId, form.destState, form.destCity]);
-  const freightRate = ownRate ? ownRate.rate : settings.freightRate;
-  const calc = useMemo(() => calculateBooking(form, { ...settings, freightRate, branchState, gstType }), [form, settings, freightRate, branchState, gstType]);
+  // Account booking: the client's own rate for this destination and its fixed charges; none = general ones from Settings
+  const clientTerms = isAccount ? terms[form.partyId] : undefined;
+  const charges = clientTerms?.charges || {};
+  const { calc, ownRate } = useMemo(() => {
+    const t = isAccount ? applyClientTerms(form, settings, clientTerms) : { input: form, settings, ownRate: null };
+    return { calc: calculateBooking(t.input, { ...t.settings, branchState, gstType }), ownRate: t.ownRate };
+  }, [isAccount, clientTerms, form, settings, branchState, gstType]);
   const readyForRate = Boolean(form.partyId && form.destState && form.destCity);
   const cities = useMemo(() => citiesOf(form.destState), [form.destState]);
 
@@ -636,7 +639,7 @@ export default function CashBookingForm({ mode = 'cash' }) {
                 <>
                   <span>Fuel Charge (₹) 🔒</span>
                   <div className="locked-value">{formatINR(calc.fuelCharge)}</div>
-                  <span className="field-help">{calc.fuelPercent}% of freight</span>
+                  <span className="field-help">{charges.fuelAmount != null ? 'Fixed for this client' : `${calc.fuelPercent}% of freight${charges.fuelPercent != null ? ', fixed for this client' : ''}`}</span>
                 </>
               ) : (
                 <>
@@ -647,11 +650,19 @@ export default function CashBookingForm({ mode = 'cash' }) {
                 </>
               )}
             </div>
+            {charges.docketCharge != null ? (
+              <div className="field">
+                <span>Docket Charge (₹) 🔒</span>
+                <div className="locked-value">{formatINR(calc.docketCharge)}</div>
+                <span className="field-help">Fixed for this client</span>
+              </div>
+            ) : (
             <label className="field">
               <span>Docket Charge (₹)</span>
               <input id="f-docketCharge" data-nav type="number" min="0" step="any" inputMode="decimal" onWheel={noWheel} className={cls('docketCharge')} value={form.docketCharge} onChange={(e) => update('docketCharge', e.target.value)} />
               {err('docketCharge')}
             </label>
+            )}
             {isAccount ? (
               <>
                 <label className="field">

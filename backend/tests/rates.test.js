@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateBooking, findClientRate } from '../src/lib/calc.js';
-import { validateRate } from '../src/modules/rates/rates.service.js';
+import { applyClientTerms, calculateBooking, findClientRate } from '../src/lib/calc.js';
+import { validateCharges, validateRate } from '../src/modules/rates/rates.service.js';
 
 const rates = [
   { state: '', city: '', rate: 25 },
@@ -29,4 +29,27 @@ test('client rate: wrong input is refused', () => {
   assert.ok(validateRate({ state: 'Gujrat', rate: 5 }).fields.destination);
   assert.ok(validateRate({ city: 'Pune', rate: 5 }).fields.destination);
   for (const rate of ['', null, undefined, 0, -1, 'abc', 100001, [], '0.001']) assert.ok(validateRate({ state: 'Gujarat', rate }).fields.rate, String(rate));
+});
+
+test('fixed charges: the same for every destination, over the general ones', () => {
+  const settings = { freightRate: 10, fuelPercent: 10 };
+  const book = (charges, o = {}) => {
+    const t = applyClientTerms({ actualWeight: 10, destState: 'Gujarat', destCity: 'Surat', docketCharge: 5, customFuel: 1, customRate: 1, ...o }, settings, { rates, charges });
+    const c = calculateBooking(t.input, t.settings);
+    return [c.freightCharge, c.fuelCharge, c.docketCharge];
+  };
+  const none = { fuelPercent: null, fuelAmount: null, docketCharge: null };
+  assert.deepEqual(book(none), [180, 18, 5]);
+  assert.deepEqual(book({ ...none, fuelPercent: 12.5, docketCharge: 50 }), [180, 22.5, 50]);
+  assert.deepEqual(book({ ...none, fuelAmount: 40, docketCharge: 50 }, { destState: 'Kerala', destCity: 'Kochi' }), [250, 40, 50]);
+  assert.deepEqual(book({ fuelPercent: 0, fuelAmount: null, docketCharge: 0 }), [180, 0, 0]); // 0 = no charge
+});
+
+test('fixed charges: empty = not fixed, wrong numbers refused', () => {
+  assert.deepEqual(validateCharges({ fuel: '', docketCharge: ' ' }), { fields: {}, data: { fuelPercent: null, fuelAmount: null, docketCharge: null } });
+  assert.deepEqual(validateCharges({ fuel: '0', docketCharge: 45.555 }).data, { fuelPercent: 0, fuelAmount: null, docketCharge: 45.56 });
+  assert.deepEqual(validateCharges({ fuel: 250, fuelType: 'AMOUNT' }).data, { fuelPercent: null, fuelAmount: 250, docketCharge: null });
+  assert.ok(validateCharges({ fuel: 250 }).fields.fuel); // 250 %
+  assert.ok(validateCharges({ docketCharge: -1 }).fields.docketCharge);
+  assert.ok(validateCharges({ docketCharge: 'abc' }).fields.docketCharge);
 });
