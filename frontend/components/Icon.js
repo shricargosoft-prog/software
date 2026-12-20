@@ -22,6 +22,8 @@ const PATHS = {
   chevron: 'M6 9l6 6 6-6',
   up: 'M7 17 17 7M8 7h9v9',
   down: 'M7 7l10 10M17 8v9H8',
+  report: 'M4 3h16v18H4zM4 9h16M4 15h16M10 3v18',
+  mail: 'M3 5h18v14H3zM3 6l9 7 9-7',
   filter: 'M3 5h18M6 12h12M10 19h4',
   trash: 'M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15M10 11v6M14 11v6',
   track: 'M12 22s7-6.1 7-12a7 7 0 1 0-14 0c0 5.9 7 12 7 12zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',

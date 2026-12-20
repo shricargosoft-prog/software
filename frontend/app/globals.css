@@ -662,3 +662,25 @@ input.changed { border-color: #f79009; background: #fffaeb; }
 .bpanel-row > :first-child { min-width: 0; overflow-wrap: anywhere; text-align: left; }
 .bpanel-row b, .bpanel-row .chip { flex: none; }
 .bpanel .pager { flex-wrap: nowrap; }
+
+/* ---------- MIS report ---------- */
+.tool-btn.on { border-color: var(--primary); color: var(--primary); font-weight: 700; }
+.mis-dates { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; padding: 12px; border: 1px solid #e4e7ec; border-radius: 10px; background: #fff; }
+.mis-dates.plain { padding: 0; border: 0; margin-bottom: 6px; }
+.mis-dates .field { flex: 0 1 180px; min-width: 130px; }
+.mis-table { font-size: 13px; }
+.mis-table th { white-space: nowrap; background: #f2f5fa; color: var(--text); }
+.mis-table th, .mis-table td { border: 1px solid #e4e7ec; padding: 7px 8px; }
+.mis-table .link-like { font-size: 13px; text-align: left; }
+.mis-table .nowrap { white-space: nowrap; }
+.mis-table abbr { text-decoration: none; }
+.mis-mail { display: flex; flex-direction: column; gap: 12px; }
+.mis-mail h2, .mis-mail p, .mis-mail .alert { margin: 0; }
+.mis-mail .primary-btn { align-self: flex-start; }
+.email-box { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; border: 1px solid var(--border); border-radius: 6px; background: #fff; cursor: text; }
+.email-box:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(31, 95, 191, .18); }
+.email-box input[type='text'] { flex: 1 1 180px; width: auto; min-width: 0; border: 0; padding: 4px; box-shadow: none; }
+.email-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 3px 4px 3px 10px; border-radius: 999px; background: #eef4ff; color: #1f3f7a; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.email-chip button { width: 22px; height: 22px; border: 0; border-radius: 50%; background: none; color: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
+.email-chip button:hover { background: #d6e4fd; }
+.mail-results { list-style: none; margin: 0; padding: 0; font-size: 14px; display: grid; gap: 4px; overflow-wrap: anywhere; }

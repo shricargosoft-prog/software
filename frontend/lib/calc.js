@@ -12,6 +12,8 @@ export const DEFAULT_SETTINGS = {
   weightRoundStep: 0.5, // chargeable weight is rounded UP to this step (0 = no rounding)
   fuelPercent: 10, // fuel charge = freight × this %
   freightRate: null, // ₹ per kg, same for every destination; null = not set yet
+  eddSameStateDays: 3, // expected delivery date = booking date + days
+  eddOtherStateDays: 7,
 };
 
 export function round2(n) {

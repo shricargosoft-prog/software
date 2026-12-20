@@ -18,6 +18,7 @@ const BOOKINGS = {
     ['/bookings', 'Booking History', 'history'],
   ],
 };
+const MIS = { label: 'MIS Report', href: '/mis-report', icon: 'report' };
 const MONEY = {
   label: 'Clients & money',
   icon: 'clients',
@@ -37,8 +38,8 @@ const ADMIN = {
   ],
 };
 const NAV = {
-  ADMIN: [DASHBOARD, BOOKINGS, MONEY, ADMIN],
-  BRANCH: [DASHBOARD, BOOKINGS, MONEY],
+  ADMIN: [DASHBOARD, BOOKINGS, MIS, MONEY, ADMIN],
+  BRANCH: [DASHBOARD, BOOKINGS, MIS, MONEY],
   PARTY: [{ label: 'My Shipments', href: '/party', icon: 'box' }],
 };
 

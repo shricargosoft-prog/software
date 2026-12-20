@@ -1,9 +1,9 @@
 // Labels for shipment statuses (same names as the backend TrackingStatus enum)
 export const STATUS_LABELS = {
   BOOKED: 'Booked',
-  OUTWARD: 'In transit',
-  INWARD: 'Reached branch',
-  OUT_FOR_DELIVERY: 'Out for delivery',
+  OUTWARD: 'In Transit',
+  INWARD: 'Reached at Godown',
+  OUT_FOR_DELIVERY: 'Out for Delivery',
   DELIVERY_FAILED: 'Delivery attempt failed',
   DELIVERED: 'Delivered',
   CANCELLED: 'Cancelled',

@@ -5,7 +5,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { api, formatDateTime, formatINR, formatKg } from '@/lib/api';
 import { calculateBooking } from '@/lib/calc';
 
-const FIELDS = ['freightRate', 'fuelPercent', 'gstRate', 'volumetricDivisor', 'volumetricMultiplier', 'weightRoundStep'];
+const FIELDS = ['freightRate', 'fuelPercent', 'gstRate', 'volumetricDivisor', 'volumetricMultiplier', 'weightRoundStep', 'eddSameStateDays', 'eddOtherStateDays'];
 
 const toForm = (s) => Object.fromEntries(FIELDS.map((k) => [k, String(s[k] ?? '')]));
 
@@ -183,6 +183,23 @@ export default function SettingsPage() {
               <span className="field-help">0.5 = next half kg · 1 = next full kg · 0 = no rounding</span>
             </label>
           </div>
+        </section>
+
+        <section className="card">
+          <h2>Expected delivery date (EDD)</h2>
+          <div className="grid">
+            <label className="field">
+              <span>Same state (days)</span>
+              <input type="number" min="0" max="90" step="1" className={cls('eddSameStateDays')} value={form.eddSameStateDays} onChange={set('eddSameStateDays')} />
+              {err('eddSameStateDays')}
+            </label>
+            <label className="field">
+              <span>Other states (days)</span>
+              <input type="number" min="0" max="90" step="1" className={cls('eddOtherStateDays')} value={form.eddOtherStateDays} onChange={set('eddOtherStateDays')} />
+              {err('eddOtherStateDays')}
+            </label>
+          </div>
+          <span className="field-help">EDD in the MIS report = booking date + these days.</span>
         </section>
 
         <Preview form={form} branchState={bookingBranch?.state || 'Gujarat'} />

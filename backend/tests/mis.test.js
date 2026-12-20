@@ -1,0 +1,39 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { STATUS_LABELS, misExcel, misFileName, periodText, toRow } from '../src/modules/mis/mis.service.js';
+import { readEmails } from '../src/modules/mis/mis.routes.js';
+import { STATUS_LABELS as WEB_LABELS } from '../../frontend/lib/tracking.js';
+
+const settings = { eddSameStateDays: 3, eddOtherStateDays: 7 };
+const booking = {
+  id: 1, docketNumber: 'D1', bookingDate: new Date('2026-12-30T00:00:00Z'), senderName: 'Ramesh', receiverName: 'R', originState: 'Gujarat',
+  destCity: 'Surat', destState: 'Gujarat', invoiceNumber: null, totalBoxes: 2, actualWeight: '4.5', expectedDeliveryDate: null,
+  currentStatus: 'BOOKED', branch: { city: 'Ahmedabad' }, party: null, trackingEvents: [],
+};
+
+test('status words are the same on the website and in the report', () => assert.deepEqual(STATUS_LABELS, WEB_LABELS));
+
+test('EDD: saved date first, otherwise booking date + days of same / other state', () => {
+  assert.equal(toRow(booking, 1, settings).edd, '2027-01-02');
+  assert.equal(toRow({ ...booking, destState: 'Delhi' }, 1, settings).edd, '2027-01-06');
+  assert.equal(toRow({ ...booking, expectedDeliveryDate: new Date('2027-02-01T00:00:00Z') }, 1, settings).edd, '2027-02-01');
+});
+
+test('ADD is the delivery date in India, only once delivered', () => {
+  const trackingEvents = [{ createdAt: new Date('2027-01-01T20:00:00Z') }]; // 1:30 am on 2 Jan in India
+  assert.equal(toRow({ ...booking, trackingEvents }, 1, settings).add, null);
+  assert.equal(toRow({ ...booking, currentStatus: 'DELIVERED', trackingEvents }, 1, settings).add, '2027-01-02');
+});
+
+test('emails are cleaned, repeats removed, wrong ones found', () => {
+  assert.deepEqual(readEmails([' A@x.com ', 'a@x.com', 'b@y.in']).emails, ['a@x.com', 'b@y.in']);
+  assert.equal(readEmails(['a@x.com', 'wrong']).bad, 'wrong');
+});
+
+test('Excel file and names', async () => {
+  const file = await misExcel([toRow(booking, 1, settings)]);
+  assert.equal(file.subarray(0, 2).toString(), 'PK');
+  assert.match(misFileName('Demo & Sons'), /^MIS-Report-Demo-Sons-\d{4}-\d\d-\d\d\.xlsx$/);
+  assert.equal(periodText({ from: '2026-12-01', to: '2026-12-05' }), '01 Dec 2026 to 05 Dec 2026');
+  assert.equal(periodText({}), 'all dates');
+});

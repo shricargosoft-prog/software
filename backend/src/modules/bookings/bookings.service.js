@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../db.js';
 import { calculateBooking } from '../../lib/calc.js';
+import { expectedDelivery } from '../mis/edd.js';
 import { getSettings } from '../settings/settings.service.js';
 import { bookingBranchFor } from '../branches/branches.service.js';
 
@@ -49,6 +50,7 @@ async function createBooking(data, user, bookingType, party = null) {
     });
   }
 
+  const bookingDate = new Date(`${data.bookingDate}T00:00:00Z`);
   try {
     return await prisma.booking.create({
       data: {
@@ -57,7 +59,8 @@ async function createBooking(data, user, bookingType, party = null) {
         createdById: userId,
         branchId: branch.id,
         docketNumber: data.docketNumber,
-        bookingDate: new Date(`${data.bookingDate}T00:00:00Z`),
+        bookingDate,
+        expectedDeliveryDate: expectedDelivery(bookingDate, branch.state, data.destState, settings),
         originState: branch.state,
         destState: data.destState,
         destCity: data.destCity,

@@ -9,11 +9,13 @@ const KEYS = {
   weight_round_step: 'weightRoundStep',
   fuel_percent: 'fuelPercent',
   freight_rate: 'freightRate',
+  edd_same_state_days: 'eddSameStateDays',
+  edd_other_state_days: 'eddOtherStateDays',
 };
 const DB_KEY = Object.fromEntries(Object.entries(KEYS).map(([db, name]) => [name, db]));
 
 // These settings may be 0 (0 GST, or no weight rounding)
-const ZERO_ALLOWED = new Set(['gstRate', 'weightRoundStep', 'fuelPercent', 'freightRate']);
+const ZERO_ALLOWED = new Set(['gstRate', 'weightRoundStep', 'fuelPercent', 'freightRate', 'eddSameStateDays', 'eddOtherStateDays']);
 
 export async function getSettings() {
   const rows = await prisma.setting.findMany();
@@ -36,6 +38,8 @@ const NUMBER_RULES = {
   weightRoundStep: { min: 0, max: 100, label: 'Weight rounding step' },
   fuelPercent: { min: 0, max: 100, label: 'Fuel charge %' },
   freightRate: { min: 0, max: 100_000, label: 'Freight rate' },
+  eddSameStateDays: { min: 0, max: 90, integer: true, label: 'Days for same state' },
+  eddOtherStateDays: { min: 0, max: 90, integer: true, label: 'Days for other states' },
 };
 
 // Checks the admin's input. Returns { errors, values } with only valid, changed-or-not fields.
