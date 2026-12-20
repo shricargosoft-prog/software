@@ -812,3 +812,84 @@ input.changed { border-color: #f79009; background: #fffaeb; }
   .finger-pic.is-touch::after, .finger-pic.is-touch .base, .finger-tick { animation: none; }
   .finger-pic.is-saving .fill { animation: none; stroke-dashoffset: 0; }
 }
+
+/* =====================================================================
+   Phone. Keep this block last. Only for screens: printing is never changed.
+   ===================================================================== */
+/* An iPhone zooms the page when a field has letters smaller than 16px */
+@media screen and (max-width: 700px), screen and (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']), select, textarea { font-size: 16px !important; }
+  input.docket-input { font-size: 20px !important; }
+}
+@media screen and (max-width: 700px) {
+  /* Big enough for a finger */
+  .field input:not([type='checkbox']):not([type='radio']), .field select, .stack input:not([type='checkbox']), .toolbar-select, .filters select { min-height: 44px; }
+  .primary-btn, .secondary-btn, .tool-btn, .delete-btn { min-height: 44px; }
+  .secondary-btn, .tool-btn { display: inline-flex; align-items: center; justify-content: center; }
+  .tabs button { min-height: 40px; }
+  .search-box { min-height: 44px; }
+  .monthpicker { min-height: 44px; min-width: 226px; }
+  .mp-btn { min-width: 44px; }
+  .icon-btn { min-width: 36px; min-height: 40px; }
+  .link-like, .back-link, .row-link { padding-block: 6px; }
+  .appnav-top, .appnav-item { min-height: 44px; }
+  input[type='checkbox'], input[type='radio'] { width: 20px; height: 20px; flex: none; }
+
+  .page-header { align-items: stretch; margin-bottom: 14px; }
+  .page-header > * { max-width: 100%; }
+  .page-header .page-title { overflow-wrap: anywhere; }
+  .stats > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .ops-branch select { flex: 1; }
+  .default-pw-banner { padding: 8px 14px; font-size: 13px; }
+
+  /* From / To side by side */
+  :is(form.bill-dates, div.mis-dates) .field { flex: 1 1 146px; min-width: 146px; }
+  .gstr1-dates, form.bill-dates { width: 100%; }
+  :is(.bill-dates, .mis-dates, .bpanel-dates) input[type='date'] { padding-inline: 6px; min-width: 0; }
+
+  /* Tables as cards (components/MobileTables.js) */
+  .table-scroll:has(> table[data-cards][data-cards]) { margin: 0; overflow-x: visible; }
+  .table-scroll.ops-waiting { overflow-y: auto; }
+  .table-scroll table[data-cards][data-cards] { min-width: 0; }
+  table[data-cards][data-cards], table[data-cards][data-cards] > :is(tbody, tfoot) { display: block; width: 100%; }
+  table[data-cards][data-cards] > thead { display: none; }
+  table[data-cards][data-cards] tr {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 14px; align-items: start;
+    margin: 0 0 10px; padding: 12px; border: 1px solid #e4e7ec; border-radius: 10px; background: #fff;
+  }
+  table[data-cards][data-cards] tr:last-child { margin-bottom: 0; }
+  table[data-cards][data-cards] > tfoot { margin-top: 10px; }
+  table[data-cards][data-cards] > tfoot tr { background: #f2f5fa; border-color: #d0d5dd; }
+  table[data-cards][data-cards] tr.row-missing { background: #fff6f5; }
+  table[data-cards][data-cards] tr.row-extra { background: var(--warn-bg); }
+  table[data-cards][data-cards][data-cards] :is(td, th) { display: block; width: auto; min-width: 0; padding: 0; border: 0; background: none; text-align: left; white-space: normal; overflow-wrap: anywhere; font-size: 14px; }
+  table[data-cards][data-cards] :is(td, th)::before { content: attr(data-label); display: block; margin-bottom: 1px; font-size: 12px; font-weight: 500; color: var(--muted); }
+  table[data-cards][data-cards] :is(td, th):is([data-cell='title'], [data-cell='status'], [data-cell='action'], [data-cell='full'])::before { display: none; }
+  table[data-cards][data-cards][data-cards] :is(td, th):is(:empty, [data-label^='Sr.']) { display: none; }
+  table[data-cards][data-cards] :is(td, th) .nowrap { white-space: normal; }
+  table[data-cards][data-cards][data-cards] :is(td, th)[data-cell='title'] { order: -2; grid-column: 1 / -1; font-size: 16px; font-weight: 700; }
+  table[data-cards][data-cards] tr:has(> [data-cell='status']:not(:empty)) > :is(td, th)[data-cell='title'] { grid-column: auto; }
+  table[data-cards][data-cards][data-cards] :is(td, th)[data-cell='status'] { order: -1; text-align: right; }
+  table[data-cards][data-cards][data-cards] :is(td, th)[data-cell='action'] { order: 1; grid-column: 1 / -1; }
+  table[data-cards][data-cards][data-cards] :is(td, th)[data-cell='action']:is(:has(+ [data-cell='action']), [data-cell='action'] + *) { grid-column: auto; }
+  table[data-cards][data-cards][data-cards] :is(td, th)[data-cell='full'] { grid-column: 1 / -1; }
+  table[data-cards][data-cards] .cell-sub { font-weight: 400; }
+  table[data-cards][data-cards] .hub-badge { margin-left: 0; }
+  table[data-cards][data-cards] :is(td, th) .link-like { font-size: 14px; text-align: left; }
+  table[data-cards][data-cards] tbody tr:hover :is(td, th) { background: none; }
+
+  /* Small tables that stay tables */
+  .table-scroll .data-table.compact :is(th, td) { padding-inline: 4px; font-size: 12px; }
+
+  /* Docket and manifest on the screen */
+  .docket { padding: 16px 14px; }
+  .docket-head { flex-direction: column; gap: 10px; }
+  .docket-no { text-align: left; align-items: flex-start; }
+  .docket-stamp { font-size: 18px; letter-spacing: .04em; overflow-wrap: anywhere; }
+  .docket-table:not(:has(thead)), .docket-table:not(:has(thead)) tbody { display: block; width: 100%; }
+  .docket-table:not(:has(thead)) tr { display: grid; grid-template-columns: 42% minmax(0, 1fr); }
+  .docket-table:not(:has(thead)) :is(th, td) { width: auto; margin: 0 -1px -1px 0; overflow-wrap: anywhere; }
+  .docket-table.charges:not(:has(thead)) { width: 100%; margin-left: 0; }
+  .manifest-signs { gap: 16px; }
+  .manifest-signs span { min-width: 0; flex: 1; }
+}
