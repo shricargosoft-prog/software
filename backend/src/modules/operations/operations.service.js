@@ -123,6 +123,34 @@ export async function recentManifests(type, branch) {
   }));
 }
 
+// Deletes a DRS made by mistake. Parcels still out for delivery on it go back to the godown as they were before
+// (that tracking step is removed too); delivered and failed ones keep their status and POD.
+export async function deleteDrs(id, user) {
+  return prisma.$transaction(async (tx) => {
+    const m = Number.isInteger(id) && id > 0
+      ? await tx.manifest.findFirst({ where: { id, type: 'DRS', ...(user.role === 'BRANCH' ? { branchId: user.branch?.id ?? -1 } : {}) }, select: { id: true, type: true } })
+      : null;
+    if (!m) throw new OpsError('DRS not found. It may be deleted already', 404);
+    const out = await tx.booking.findMany({
+      where: {
+        currentStatus: 'OUT_FOR_DELIVERY',
+        // a later DRS has the parcel now: leave it there
+        manifestItems: { some: { manifestId: id }, none: { manifestId: { gt: id }, manifest: { type: 'DRS' } } },
+      },
+      select: { id: true, docketNumber: true, branchId: true, currentBranchId: true, trackingEvents: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, status: true } } },
+    });
+    for (const b of out) {
+      const step = b.trackingEvents.find((e) => e.status === 'OUT_FOR_DELIVERY');
+      const before = b.trackingEvents.find((e) => READY.includes(e.status))?.status || (b.currentBranchId && b.currentBranchId !== b.branchId ? 'INWARD' : 'BOOKED');
+      const { count } = await tx.booking.updateMany({ where: { id: b.id, currentStatus: 'OUT_FOR_DELIVERY' }, data: { currentStatus: before } });
+      if (!count) throw new OpsError(`Docket ${b.docketNumber} was just updated by someone else. Please try again`, 409);
+      if (step) await tx.trackingEvent.delete({ where: { id: step.id } });
+    }
+    await tx.manifest.delete({ where: { id } });
+    return { number: manifestNumber(m), returned: out.length };
+  }, { timeout: 30_000 });
+}
+
 // For the printed sheet
 export async function getManifest(id, user) {
   const own = user.role === 'BRANCH' ? { OR: [{ branchId: user.branch?.id ?? -1 }, { toBranchId: user.branch?.id ?? -1 }] } : {};

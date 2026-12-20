@@ -21,6 +21,7 @@ export default function ManifestPage({ type }) {
   const [data, setData] = useState(null);
   const [msg, setMsg] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(null); // id of the DRS being deleted
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
@@ -57,6 +58,24 @@ export default function ManifestPage({ type }) {
       setMsg({ type: 'error', text: e.message });
     } finally {
       setSaving(false);
+      setReload((r) => r + 1);
+    }
+  }
+
+  async function removeDrs(m) {
+    const left = m.count - m.done;
+    const ok = window.confirm(
+      `Delete ${m.number} (${m.personName}, ${m.count} docket${m.count === 1 ? '' : 's'})?\n\n${left ? 'Parcels still out for delivery go back to the godown. ' : ''}${m.done ? 'Delivered parcels stay Delivered and keep their POD. ' : ''}This cannot be undone.`,
+    );
+    if (!ok) return;
+    setDeleting(m.id);
+    try {
+      const r = await api(`/operations/manifests/${m.id}`, { method: 'DELETE' });
+      setMsg({ type: 'success', text: `${r.number} deleted.${r.returned ? ` ${r.returned} parcel${r.returned === 1 ? ' is' : 's are'} back in the godown.` : ''}` });
+    } catch (e) {
+      setMsg({ type: 'error', text: `${m.number} was not deleted: ${e.message}` });
+    } finally {
+      setDeleting(null);
       setReload((r) => r + 1);
     }
   }
@@ -148,12 +167,19 @@ export default function ManifestPage({ type }) {
           <h2>{isDrs ? 'Last DRS' : 'Last outward manifests'}</h2>
           <div className="table-scroll">
             <table className="data-table">
-              <thead><tr><th>Number</th><th>Made on</th><th>{isDrs ? 'Delivery person' : 'To branch'}</th><th>Vehicle</th><th className="num">{isDrs ? 'Delivered' : 'Received'}</th><th /></tr></thead>
+              <thead><tr><th>Number</th><th>Made on</th><th>{isDrs ? 'Delivery person' : 'To branch'}</th><th>Vehicle</th><th className="num">{isDrs ? 'Delivered' : 'Received'}</th><th />{isDrs && <th />}</tr></thead>
               <tbody>
                 {data.manifests.map((m) => (
                   <tr key={m.id}>
                     <td><b>{m.number}</b></td><td>{formatDateTime(m.createdAt)}</td><td>{isDrs ? m.personName : m.toBranch?.name}</td><td>{m.vehicleNumber || '—'}</td>
                     <td className="num">{m.done} / {m.count}</td><td><a href={`/manifests/${m.id}/print`} target="_blank" rel="noreferrer"><Icon name="download" size={14} /> Print</a></td>
+                    {isDrs && (
+                      <td>
+                        <button type="button" className="delete-btn" aria-label={`Delete ${m.number}`} disabled={deleting !== null} onClick={() => removeDrs(m)}>
+                          <Icon name="trash" size={15} /> {deleting === m.id ? 'Deleting…' : 'Delete'}
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

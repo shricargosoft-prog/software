@@ -2,7 +2,7 @@
 import express, { Router } from 'express';
 import { prisma } from '../../db.js';
 import {
-  createManifest, failDelivery, FAIL_REASONS, getManifest, getPod, incoming, lastDelivered, OpsError, opsBranch, outForDelivery, readyDocket, readyList, receive, recentManifests, savePod,
+  createManifest, deleteDrs, failDelivery, FAIL_REASONS, getManifest, getPod, incoming, lastDelivered, OpsError, opsBranch, outForDelivery, readyDocket, readyList, receive, recentManifests, savePod,
 } from './operations.service.js';
 
 export const operationsRouter = Router();
@@ -33,6 +33,8 @@ operationsRouter.get('/manifests/:id', async (req, res) => {
   if (!Number.isInteger(id)) throw new OpsError('Manifest not found', 404);
   res.json({ manifest: await getManifest(id, req.user) });
 });
+// Admin: any DRS. Branch: its own.
+operationsRouter.delete('/manifests/:id', async (req, res) => res.json(await deleteDrs(Number(req.params.id), req.user)));
 
 operationsRouter.get('/incoming', async (req, res) => res.json(await incoming(await opsBranch(req.query.branchId, req.user))));
 operationsRouter.post('/inward', async (req, res) => {
