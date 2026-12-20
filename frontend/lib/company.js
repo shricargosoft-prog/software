@@ -12,12 +12,11 @@ export const COMPANY = {
   hours: 'Mon – Sat, 9:00 AM – 8:00 PM',
 };
 
-// Our side of the client bills (ACB). Empty lines are left off the bill;
+// Our side of the client bills (ACB). Empty lines are left off the bill; bank details are in My Account;
 // with a GST number the bill is headed "Tax Invoice", without one "Bill".
 export const BILL_FROM = {
   address: `${COMPANY.hubCity}, ${COMPANY.hubState}`,
   phone: '',
   email: '',
   gstin: '',
-  bank: '', // account name, number, IFSC (one per line)
 };

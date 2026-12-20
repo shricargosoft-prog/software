@@ -137,12 +137,21 @@ const Sign = ({ bill }) => (
     <div><span>For <b>{COMPANY.name}</b></span><span>Authorised signatory</span></div>
   </div>
 );
-const Bank = () => (BILL_FROM.bank ? <div className="b-bank"><div className="b-label">Bank details</div><div className="pre">{BILL_FROM.bank}</div></div> : null);
+// From My Account → Bank details (admin)
+const Bank = ({ bank }) => bank && (
+  <div className="b-bank">
+    <div className="b-label">Bank details (RTGS / NEFT)</div>
+    <div>Cheque in the name of: <b>{bank.accountName}</b></div>
+    <div>Account No.: <b>{bank.accountNumber}</b></div>
+    <div>IFSC: <b>{bank.ifsc}</b></div>
+    {(bank.bankName || bank.branch) && <div>{[bank.bankName, bank.branch].filter(Boolean).join(', ')}</div>}
+  </div>
+);
 
 function End({ bill }) {
   return (
     <div className="b-end">
-      <div className="b-endrow"><div><Words bill={bill} /><Bank /></div><Totals bill={bill} /></div>
+      <div className="b-endrow"><div><Words bill={bill} /><Bank bank={bill.bank} /></div><Totals bill={bill} /></div>
       <Sign bill={bill} />
     </div>
   );
@@ -246,7 +255,7 @@ const LAYOUT = {
         <div><span>Chargeable weight</span><b>{formatNumber(bill.totals.weight)} kg</b></div>
       </div>
       <Totals bill={bill} />
-      <Words bill={bill} /><Bank /><Sign bill={bill} />
+      <Words bill={bill} /><Bank bank={bill.bank} /><Sign bill={bill} />
     </>
   ),
   letter: ({ bill, preview }) => (
@@ -261,7 +270,7 @@ const LAYOUT = {
       </p>
       <p>Kindly arrange the payment. Thank you for your business.</p>
       <Dockets bill={bill} preview={preview} cols={['sr', 'date', 'docket', 'to', 'weight', ...CHARGES]} />
-      <div className="b-end"><div className="b-endrow"><div><Bank /></div><Totals bill={bill} /></div><Sign bill={bill} /></div>
+      <div className="b-end"><div className="b-endrow"><div><Bank bank={bill.bank} /></div><Totals bill={bill} /></div><Sign bill={bill} /></div>
     </>
   ),
   compact: ({ bill, preview }) => {

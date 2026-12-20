@@ -71,6 +71,6 @@ export async function updateSettings(values) {
 }
 
 export async function lastUpdatedAt() {
-  const row = await prisma.setting.findFirst({ orderBy: { updatedAt: 'desc' }, select: { updatedAt: true } });
+  const row = await prisma.setting.findFirst({ where: { key: { in: Object.keys(KEYS) } }, orderBy: { updatedAt: 'desc' }, select: { updatedAt: true } });
   return row?.updatedAt ?? null;
 }

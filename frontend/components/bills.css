@@ -58,7 +58,8 @@
 .b-endrow { display: flex; justify-content: space-between; align-items: flex-start; gap: 28px; }
 .b-words { font-weight: 700; max-width: 340px; }
 .b-words .b-label { font-weight: 400; }
-.b-bank { margin-top: 12px; }
+.b-bank { margin-top: 12px; max-width: 340px; }
+.b-bank:first-child { margin-top: 0; }
 .b-sign { display: flex; justify-content: space-between; gap: 40px; margin-top: 26px; }
 .b-sign > div { flex: 0 1 300px; display: flex; flex-direction: column; justify-content: space-between; gap: 56px; }
 .b-sign > div:last-child { text-align: right; }
@@ -125,13 +126,13 @@
 .b-days .b-title { font-size: 26px; }
 .b-days .b-items th { border-bottom: 2px solid #2b303b; }
 
-.b-summary { --line: #bbb; padding: 56px 76px; font-size: 14px; }
+.b-summary { --line: #bbb; padding: 48px 76px; font-size: 13px; }
 .b-summary .b-center { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
-.b-summary > .b-title { text-align: center; font-size: 18px; border-block: 1px solid #111; padding: 6px; margin: 18px 0 22px; }
+.b-summary > .b-title { text-align: center; font-size: 18px; border-block: 1px solid #111; padding: 5px; margin: 14px 0 18px; }
 .b-summary .b-tiles { border: 1px solid #bbb; }
 .b-summary .b-tiles > div + div { border-left: 1px solid #bbb; }
 .b-summary .b-totals { width: 100%; margin-bottom: 18px; }
-.b-summary .b-totals td { padding: 9px 6px; }
+.b-summary .b-totals td { padding: 6px; }
 .b-summary .b-words { max-width: none; }
 
 .b-letter { font-family: Georgia, 'Times New Roman', serif; font-size: 13.5px; padding: 56px 60px; }

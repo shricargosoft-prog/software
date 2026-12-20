@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { requireRole } from '../auth/session.js';
+import { getBank, saveBank, validateBank } from './bank.service.js';
 import { getSettings, lastUpdatedAt, updateSettings, validateSettings } from './settings.service.js';
 
 export const settingsRouter = Router();
@@ -12,6 +13,16 @@ settingsRouter.get('/', requireRole('ADMIN', 'BRANCH'), async (_req, res) => {
 // Admin screen: settings + when they were last changed
 settingsRouter.get('/admin', requireRole('ADMIN'), async (_req, res) => {
   res.json({ settings: await getSettings(), updatedAt: await lastUpdatedAt() });
+});
+
+// Our bank details (My Account, admin only). Branches see them only on the bills.
+settingsRouter.get('/bank', requireRole('ADMIN'), async (_req, res) => res.json({ bank: await getBank() }));
+settingsRouter.put('/bank', requireRole('ADMIN'), async (req, res) => {
+  const { errors, values } = validateBank(req.body);
+  if (Object.keys(errors).length) return res.status(400).json({ error: 'Please fix the highlighted fields', fields: errors });
+  const bank = await saveBank(values);
+  console.log(`[settings] bank details changed by user ${req.user.id}`);
+  res.json({ bank });
 });
 
 // Admin only: change one or more settings
