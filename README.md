@@ -11,7 +11,7 @@ frontend/   Next.js app (browser UI)                      → port 3000
 
 Built so far:
 - **Public website** (`/`): home page, Track Shipment box, Login button. Tracking page `/track/<docket>` (no login). Installable as an app (PWA).
-- **Login** (`/login`): first choose **Admin Login**, **Branch Login** or **Client Login**, then that type's form (login ID or email + password, or Touch ID / fingerprint). Forgot password with email OTP. A login only works on its own type's form.
+- **Login** (`/login`): first choose **Admin Login**, **Branch Login** or **Client Login**, then that type's form (login ID or email + password, or **Login with Touch** = fingerprint, added once per device in My Account → Add fingerprint). Forgot password with email OTP. A login only works on its own type's form.
 - **Roles**: Admin (everything) · Branch (own branch: Cash Booking, own bookings) · Client (own data, read-only; "My Shipments" page fills up in later phases)
 - **Branches** (admin): add/edit/disable branches (name, code, city, state). GST uses the booking branch's state. Main hub: Bhiwandi (moved from Ahmedabad).
 - **Logins** (admin): one admin; create a Branch login (one per branch) or a Client login (creates the client too); set password, log out from all devices, block/unblock

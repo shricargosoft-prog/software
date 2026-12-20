@@ -784,3 +784,31 @@ input.changed { border-color: #f79009; background: #fffaeb; }
   .rate-actions button + button { margin: 0 0 0 auto; }
   .rates-table input { width: 84px; }
 }
+
+/* Add fingerprint window (components/AddFingerprint.js) */
+.finger-dialog { outline: none; width: min(380px, calc(100vw - 32px)); border: 0; border-radius: 16px; padding: 28px 24px 22px; text-align: center; color: inherit; box-shadow: 0 24px 60px rgba(16,24,40,.3); }
+.finger-dialog::backdrop { background: rgba(16,24,40,.55); }
+.card .finger-dialog h2 { margin: 18px 0 6px; font-size: 20px; text-transform: none; letter-spacing: 0; color: inherit; }
+.finger-dialog p { margin: 0 0 10px; font-size: 14px; line-height: 1.5; }
+.finger-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 16px; min-height: 40px; }
+.finger-actions button { margin: 0; }
+.finger-pic { --fp: var(--primary); position: relative; width: 132px; height: 132px; margin: 0 auto; display: grid; place-items: center; border-radius: 50%; background: #eef4ff; }
+.finger-pic svg { width: 84px; height: 84px; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.finger-pic .base { stroke: #b9c6da; }
+.finger-pic .fill { stroke: var(--fp); stroke-dasharray: 1 1.1; stroke-dashoffset: 1.05; opacity: 0; }
+.finger-pic.is-touch::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--fp); animation: finger-ring 1.8s ease-out infinite; }
+.finger-pic.is-touch .base { animation: finger-wait 1.8s ease-in-out infinite; }
+.finger-pic.is-saving .fill { opacity: 1; animation: finger-fill .6s ease-out calc(var(--i) * .11s) both; }
+.finger-pic.is-done, .finger-pic.is-already { --fp: #067647; background: #ecfdf3; }
+.finger-pic.is-done .fill, .finger-pic.is-already .fill { opacity: 1; stroke-dashoffset: 0; }
+.finger-pic.is-error { background: #fef3f2; }
+.finger-pic.is-error .base { stroke: var(--danger); }
+.finger-tick { position: absolute; right: 2px; bottom: 2px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #067647; color: #fff; font-size: 22px; font-weight: 700; border: 3px solid #fff; animation: finger-pop .35s cubic-bezier(.3,1.6,.6,1) both; }
+@keyframes finger-ring { from { transform: scale(.92); opacity: .8; } to { transform: scale(1.22); opacity: 0; } }
+@keyframes finger-wait { 50% { stroke: var(--fp); } }
+@keyframes finger-fill { from { stroke-dashoffset: 1.05; } to { stroke-dashoffset: 0; } }
+@keyframes finger-pop { from { transform: scale(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .finger-pic.is-touch::after, .finger-pic.is-touch .base, .finger-tick { animation: none; }
+  .finger-pic.is-saving .fill { animation: none; stroke-dashoffset: 0; }
+}

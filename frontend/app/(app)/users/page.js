@@ -170,7 +170,7 @@ function LoginTable({ title, rows, me, onChanged, onError, empty }) {
       ) : (
         <div className="table-scroll">
           <table className="data-table">
-            <thead><tr><th>Login ID</th><th>Belongs to</th><th>Email</th><th>Status</th><th>Touch ID</th><th>Devices</th><th /></tr></thead>
+            <thead><tr><th>Login ID</th><th>Belongs to</th><th>Email</th><th>Status</th><th>Fingerprint</th><th>Devices</th><th /></tr></thead>
             <tbody>
               {rows.map((u) => <LoginRow key={u.id} u={u} isMe={u.id === me} onChanged={onChanged} onError={onError} />)}
             </tbody>

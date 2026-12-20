@@ -67,7 +67,7 @@ export default function Dashboard() {
       </div>
 
       {canPasskey && passkeyCount === 0 && (
-        <div className="alert info">☝ Log in faster with Touch ID / fingerprint. <Link href="/account">Set it up in My Account</Link>.</div>
+        <div className="alert info">☝ Log in faster with your fingerprint. <Link href="/account">Set it up in My Account</Link>.</div>
       )}
       {error && <div className="alert error">{error}</div>}
       {!data && !error && <p className="muted">Loading figures…</p>}

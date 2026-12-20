@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@/components/AuthProvider';
+import AddFingerprint from '@/components/AddFingerprint';
 import BankDetails from '@/components/BankDetails';
 import StampImage from '@/components/StampImage';
 import { ROLE_LABEL } from '@/lib/roles';
 import { api, formatDateTime } from '@/lib/api';
-import { browserSupportsWebAuthn, guessDeviceName, passkeyErrorMessage, registerPasskey } from '@/lib/passkey';
+import { guessDeviceName } from '@/lib/passkey';
 
 function ChangePassword() {
   const [current, setCurrent] = useState('');
@@ -58,31 +59,19 @@ function Passkeys() {
   const [list, setList] = useState([]);
   const [deviceName, setDeviceName] = useState('');
   const [msg, setMsg] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [supported, setSupported] = useState(true);
   const { refresh } = useAuth();
 
   const load = useCallback(() => api('/auth/passkeys').then((r) => setList(r.passkeys)), []);
 
   useEffect(() => {
-    setSupported(browserSupportsWebAuthn());
     setDeviceName(guessDeviceName());
     load().catch((err) => setMsg({ type: 'error', text: err.message }));
   }, [load]);
 
-  async function add() {
-    setBusy(true);
+  function added() {
     setMsg(null);
-    try {
-      await registerPasskey(deviceName.trim());
-      await load();
-      refresh();
-      setMsg({ type: 'success', text: 'Done! Next time you can log in with Touch ID / fingerprint.' });
-    } catch (err) {
-      setMsg({ type: 'error', text: passkeyErrorMessage(err) });
-    } finally {
-      setBusy(false);
-    }
+    load().catch((err) => setMsg({ type: 'error', text: err.message }));
+    refresh();
   }
 
   async function remove(p) {
@@ -98,9 +87,9 @@ function Passkeys() {
 
   return (
     <section className="card">
-      <h2>Touch ID / Fingerprint login</h2>
+      <h2>Fingerprint login</h2>
       {list.length === 0 ? (
-        <p className="muted">No device added yet. Add this device to log in with your fingerprint instead of a password.</p>
+        <p className="muted">No fingerprint added yet. Add it once on each phone or computer, then log in with a touch instead of a password.</p>
       ) : (
         <table className="data-table">
           <thead><tr><th>Device</th><th>Added</th><th>Last used</th><th /></tr></thead>
@@ -116,18 +105,12 @@ function Passkeys() {
           </tbody>
         </table>
       )}
-      {supported ? (
-        <div className="inline-form">
-          <label className="field"><span>Device name</span>
-            <input value={deviceName} maxLength={60} onChange={(e) => setDeviceName(e.target.value)} />
-          </label>
-          <button type="button" className="primary-btn auto" onClick={add} disabled={busy}>
-            {busy ? 'Waiting for fingerprint…' : '+ Add this device'}
-          </button>
-        </div>
-      ) : (
-        <p className="alert warn">This browser does not support Touch ID / fingerprint login.</p>
-      )}
+      <div className="inline-form">
+        <label className="field"><span>Device name</span>
+          <input value={deviceName} maxLength={60} onChange={(e) => setDeviceName(e.target.value)} />
+        </label>
+        <AddFingerprint deviceName={deviceName.trim()} onAdded={added} />
+      </div>
       {msg && <div className={`alert ${msg.type}`} role="status">{msg.text}</div>}
     </section>
   );

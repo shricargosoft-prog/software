@@ -25,6 +25,7 @@ export default function LoginForm() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [touching, setTouching] = useState(false);
   const [passkeyOk, setPasskeyOk] = useState(false);
 
   useEffect(() => setPasskeyOk(browserSupportsWebAuthn()), []);
@@ -53,6 +54,7 @@ export default function LoginForm() {
 
   async function onPasskeyLogin() {
     setBusy(true);
+    setTouching(true);
     setError('');
     try {
       const r = await loginWithPasskey(t.role);
@@ -60,6 +62,7 @@ export default function LoginForm() {
     } catch (err) {
       setError(passkeyErrorMessage(err));
       setBusy(false);
+      setTouching(false);
     }
   }
 
@@ -76,7 +79,7 @@ export default function LoginForm() {
       {passkeyOk && (
         <>
           <button type="button" className="primary-btn passkey-btn" onClick={onPasskeyLogin} disabled={busy}>
-            <span aria-hidden="true">☝</span> Login with Touch ID / Fingerprint
+            <span aria-hidden="true">☝</span> {touching ? 'Touch the sensor…' : 'Login with Touch'}
           </button>
           <div className="divider"><span>or use login ID and password</span></div>
         </>
@@ -93,7 +96,7 @@ export default function LoginForm() {
         </label>
         {error && <div className="alert error" role="alert">{error}</div>}
         <button type="submit" className={passkeyOk ? 'secondary-btn wide' : 'primary-btn'} disabled={busy}>
-          {busy ? 'Please wait…' : `Login as ${t.short}`}
+          {busy && !touching ? 'Please wait…' : `Login as ${t.short}`}
         </button>
       </form>
 
