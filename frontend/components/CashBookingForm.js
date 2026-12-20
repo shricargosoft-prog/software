@@ -109,6 +109,7 @@ export default function CashBookingForm({ mode = 'cash' }) {
   const stateRef = useRef(null);
   const cityRef = useRef(null);
   const saveRef = useRef(null);
+  const ewayAddedAt = useRef(0); // when Enter last added an e-way bill
 
   // Account booking: load clients; ?party=ID preselects one
   useEffect(() => {
@@ -245,6 +246,14 @@ export default function CashBookingForm({ mode = 'cash' }) {
     if (first) document.getElementById(fieldElementId(first))?.focus();
   }
 
+  // After a save: ready for the next docket only once the empty form is on the screen,
+  // so a second quick Enter never sends or reads the old one again
+  useEffect(() => {
+    if (!lastSaved) return;
+    savingRef.current = false;
+    docketRef.current?.focus();
+  }, [lastSaved]);
+
   async function save() {
     if (savingRef.current) return;
     const errs = validate(form, isAccount);
@@ -294,8 +303,8 @@ export default function CashBookingForm({ mode = 'cash' }) {
       setErrors({});
       setDocketCheck({ value: '', status: 'idle' });
       setMessage(null);
-      setTimeout(() => docketRef.current?.focus(), 0);
     } catch (err) {
+      savingRef.current = false;
       setErrors(err.fields || {});
       setMessage({ type: 'error', text: err.message });
       if (isAccount && err.fields?.customRate) loadTerms();
@@ -307,7 +316,6 @@ export default function CashBookingForm({ mode = 'cash' }) {
         focusFirstError(err.fields || {});
       }
     } finally {
-      savingRef.current = false;
       setSaving(false);
     }
   }
@@ -732,10 +740,16 @@ export default function CashBookingForm({ mode = 'cash' }) {
               }}
               onKeyDown={(e) => {
                 // Enter with a number = add it and stay here for the next scan.
-                // Enter on an empty box = go to the next field.
-                if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && form.ewayInput.trim()) {
+                // Enter on an empty box = last step: an account booking is saved, a cash booking goes to the Save button.
+                if (e.key !== 'Enter' || e.ctrlKey || e.metaKey) return;
+                if (form.ewayInput.trim()) {
                   e.preventDefault();
+                  ewayAddedAt.current = Date.now();
                   addEwayBill();
+                } else if (isAccount) {
+                  e.preventDefault();
+                  // Not a held key, nor the second Enter that some scanners send after a number
+                  if (!e.repeat && Date.now() - ewayAddedAt.current > 400) save();
                 }
               }}
             />
@@ -756,6 +770,7 @@ export default function CashBookingForm({ mode = 'cash' }) {
           ) : (
             <p className="muted small">No e-way bill added (optional). You can add as many as needed.</p>
           )}
+          {isAccount && <p className="muted small"><b>Enter</b> on the empty box saves the booking.</p>}
         </section>
       </div>
 
