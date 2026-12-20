@@ -2,7 +2,7 @@
 import express, { Router } from 'express';
 import { prisma } from '../../db.js';
 import {
-  createManifest, deleteDrs, failDelivery, FAIL_REASONS, getManifest, getPod, incoming, lastDelivered, OpsError, opsBranch, outForDelivery, readyDocket, readyList, receive, recentManifests, savePod,
+  createManifest, deleteDrs, deletePod, failDelivery, FAIL_REASONS, getManifest, getPod, incoming, lastDelivered, OpsError, opsBranch, outForDelivery, readyDocket, readyList, receive, recentManifests, savePod,
 } from './operations.service.js';
 
 export const operationsRouter = Router();
@@ -56,6 +56,8 @@ operationsRouter.post('/failed/:id', async (req, res) => {
 operationsRouter.post('/pod/:id', express.raw({ type: 'image/jpeg', limit: '3mb' }), async (req, res) => {
   res.json(await savePod(Number(req.params.id), req.body, req.query.receivedBy, req.user));
 });
+// Admin, or the branch that has the parcel
+operationsRouter.delete('/pod/:id', async (req, res) => res.json(await deletePod(Number(req.params.id), req.user)));
 operationsRouter.get('/pod/:id', async (req, res) => {
   const id = Number(req.params.id);
   const pod = Number.isInteger(id) ? await getPod(id, req.user) : null;

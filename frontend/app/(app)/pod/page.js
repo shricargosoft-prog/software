@@ -15,6 +15,7 @@ export default function PodPage() {
   const [openId, setOpenId] = useState(null);
   const [msg, setMsg] = useState(null);
   const [reload, setReload] = useState(0);
+  const [deleting, setDeleting] = useState(null); // id of the docket whose POD is being deleted
 
   useEffect(() => {
     if (!branchId) return undefined;
@@ -45,6 +46,20 @@ export default function PodPage() {
     }
   }
 
+  async function removePod(d) {
+    if (!window.confirm(`Delete the POD of docket ${d.docketNumber} (${d.receiverName})?\n\nThe photo is removed and the docket goes back to Out for delivery, so you can upload the right POD. The photo cannot be brought back.`)) return;
+    setDeleting(d.id);
+    try {
+      await api(`/operations/pod/${d.id}`, { method: 'DELETE' });
+      done(`POD of docket ${d.docketNumber} deleted. It is out for delivery again.`);
+    } catch (e) {
+      setMsg({ type: 'error', text: e.message });
+      setReload((n) => n + 1);
+    } finally {
+      setDeleting(null);
+    }
+  }
+
   return (
     <RoleGate roles={['ADMIN', 'BRANCH']}>
       <OpsHead {...ops} setBranchId={(id) => { ops.setBranchId(id); setData(null); setOpenId(null); setMsg(null); }} title="POD Upload" sub="Uploading the POD photo changes the status to Delivered." />
@@ -62,7 +77,7 @@ export default function PodPage() {
               <div className="pod-row">
                 <div>
                   <b>{d.docketNumber}</b> · {d.receiverName}
-                  <div className="cell-sub">{d.destCity}, {d.destState} · {d.boxes} box{d.boxes === 1 ? '' : 'es'} · {d.drs} · {d.personName}{d.collect > 0 && <> · <b className="neg">Collect {formatINR(d.collect)}</b></>}</div>
+                  <div className="cell-sub">{d.destCity}, {d.destState} · {d.boxes} box{d.boxes === 1 ? '' : 'es'}{d.drs && ` · ${d.drs} · ${d.personName}`}{d.collect > 0 && <> · <b className="neg">Collect {formatINR(d.collect)}</b></>}</div>
                 </div>
                 <button type="button" className="secondary-btn tool-btn" aria-expanded={openId === d.id} onClick={() => setOpenId(openId === d.id ? null : d.id)}>{openId === d.id ? 'Close' : 'Update'}</button>
               </div>
@@ -81,6 +96,9 @@ export default function PodPage() {
                 <div className="pod-links">
                   <a href={`/api/operations/pod/${d.id}`} target="_blank" rel="noreferrer">View POD</a>
                   <label className="link-like pod-pick">Change photo<input type="file" accept="image/*" className="sr-only" onChange={(e) => { changePhoto(d, e.target.files?.[0]); e.target.value = ''; }} /></label>
+                  <button type="button" className="delete-btn" aria-label={`Delete POD of docket ${d.docketNumber}`} disabled={deleting !== null} onClick={() => removePod(d)}>
+                    <Icon name="trash" size={15} /> {deleting === d.id ? 'Deleting…' : 'Delete'}
+                  </button>
                 </div>
               </li>
             ))}

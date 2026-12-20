@@ -271,6 +271,19 @@ export async function savePod(id, image, receivedBy, user) {
   return { docketNumber: b.docketNumber, replaced: replace };
 }
 
+// Deletes a wrong POD. POD = delivered, so the parcel is out for delivery again (the Delivered tracking step goes too).
+export async function deletePod(id, user) {
+  const b = await heldDocket(id, user);
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.booking.updateMany({ where: { id: b.id, currentStatus: 'DELIVERED', pod: { isNot: null } }, data: { currentStatus: 'OUT_FOR_DELIVERY' } });
+    if (!count) throw new OpsError(`Docket ${b.docketNumber} has no POD. It may be deleted already`, 404);
+    await tx.pod.delete({ where: { bookingId: b.id } });
+    const step = await tx.trackingEvent.findFirst({ where: { bookingId: b.id, status: 'DELIVERED' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true } });
+    if (step) await tx.trackingEvent.delete({ where: { id: step.id } });
+  });
+  return { docketNumber: b.docketNumber };
+}
+
 // The booking branch and the delivering branch can open it
 export function getPod(id, user) {
   const mine = user.branch?.id ?? -1;
