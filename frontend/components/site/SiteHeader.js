@@ -85,6 +85,7 @@ export default function SiteHeader({ loggedIn: hasCookie = false }) {
           <button
             type="button"
             className="sx-chip sx-chip-ghost"
+            aria-label="Track"
             aria-expanded={trackOpen}
             aria-controls="sx-track-pop"
             onClick={() => setTrackOpen((v) => !v)}

@@ -30,8 +30,6 @@ html:has(.sx) { scroll-behavior: smooth; }
 .sx-wrap { max-width: 1320px; margin: 0 auto; padding: 0 clamp(18px, 3vw, 36px); }
 .sx-skip { position: fixed; left: 12px; top: -60px; z-index: 200; background: var(--sx-ink); color: #fff !important; padding: 10px 16px; border-radius: 999px; font-weight: 700; text-decoration: none; }
 .sx-skip:focus { top: 12px; }
-.sx .logo-text b { color: var(--sx-ink); }
-.sx .logo-text small { color: var(--sx-orange); }
 
 /* Shared type */
 .sx-label { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--sx-grey); }
@@ -58,7 +56,8 @@ html:has(.sx) { scroll-behavior: smooth; }
 .sx-header { position: fixed; top: 14px; left: 14px; right: 14px; z-index: 60; display: flex; justify-content: space-between; align-items: center; gap: 10px; pointer-events: none; }
 .sx-pill { pointer-events: auto; display: flex; align-items: center; background: rgba(241, 239, 237, .9); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-radius: 999px; padding: 6px; transition: box-shadow .3s; }
 .sx-header.is-scrolled .sx-pill { box-shadow: 0 8px 30px rgba(18, 18, 19, .12); }
-.sx-brand { padding: 6px 18px 6px 6px; text-decoration: none; }
+.sx-brand { padding: 8px 22px 8px 16px; background: #fff; text-decoration: none; }
+.sx-brand .logo-full { height: 42px; }
 .sx-bar { gap: 4px; }
 .sx-nav { display: flex; gap: 2px; margin-right: 6px; }
 .sx-nav a { font-size: 14px; font-weight: 600; text-decoration: none; padding: 11px 14px; border-radius: 999px; transition: background .2s; }
@@ -94,10 +93,13 @@ html:has(.sx) { scroll-behavior: smooth; }
   .sx-nav, .sx-bar > .sx-chip-dark { display: none; }
   .sx-menu-btn { display: inline-flex; background: var(--sx-ink); color: var(--sx-off); }
 }
+@media (max-width: 540px) { /* room for the whole logo: Track shows only its icon */
+  .sx-brand { padding: 8px 12px 8px 10px; }
+  .sx-brand .logo-full { height: auto; width: min(200px, calc(100vw - 214px)); }
+  .sx-track-wrap .sx-chip span { display: none; }
+}
 @media (max-width: 480px) {
   .sx-header { top: 10px; left: 10px; right: 10px; }
-  .sx-brand { padding-right: 6px; }
-  .sx-brand .logo-text { display: none; }
   .sx-chip { padding: 0 14px; }
   .sx-track-pop { position: fixed; top: 72px; left: 10px; right: 10px; width: auto; }
 }
@@ -130,11 +132,7 @@ html:has(.sx) { scroll-behavior: smooth; }
 html[data-sx-loaded] .sx-loader { display: none; }
 @keyframes sx-loader-out { to { transform: translateY(-100%); visibility: hidden; } }
 .sx-loader-mark { display: flex; flex-direction: column; align-items: center; gap: 18px; animation: sx-up .6s var(--sx-ease) both; }
-.sx-loader-mark svg { border-radius: 16px; }
-.sx-loader-box { transform-origin: 17px 17px; animation: sx-bob 1s ease-in-out infinite; }
-@keyframes sx-bob { 50% { transform: translateY(-1.5px); } }
-.sx-loader-name { display: flex; flex-direction: column; align-items: center; font-weight: 900; font-variation-settings: var(--sx-wide); text-transform: uppercase; font-size: 22px; letter-spacing: .02em; line-height: 1.05; }
-.sx-loader-name b { color: var(--sx-orange); letter-spacing: .38em; font-size: 14px; margin-right: -.38em; }
+.sx-loader-mark img { display: block; width: min(460px, 78vw); height: auto; box-sizing: border-box; padding: 18px 24px; background: #fff; border-radius: 22px; }
 .sx-loader-foot { position: absolute; left: clamp(18px, 3vw, 36px); right: clamp(18px, 3vw, 36px); bottom: 26px; display: flex; justify-content: space-between; align-items: flex-end; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--sx-grey-dark); }
 .sx-loader-count { font-size: clamp(64px, 13vw, 190px); line-height: .8; font-weight: 900; font-variation-settings: var(--sx-wide); color: var(--sx-off); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .sx-loader-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(241, 239, 237, .1); }
@@ -142,7 +140,7 @@ html[data-sx-loaded] .sx-loader { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .sx-loader { transition: opacity .3s, visibility 0s .3s; }
   .sx-loader.is-done { transform: none; opacity: 0; }
-  .sx-loader-box, .sx-loader-mark { animation: none; }
+  .sx-loader-mark { animation: none; }
 }
 
 /* ---------- Hero (Brandin-style: tinted visual, centred heavy name) ---------- */

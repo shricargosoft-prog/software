@@ -10,7 +10,7 @@ export default function manifest() {
     start_url: '/start',
     scope: '/',
     display: 'standalone',
-    background_color: '#121213',
+    background_color: '#ffffff',
     theme_color: '#12233f',
     lang: 'en',
     categories: ['business', 'shopping'],

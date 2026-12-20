@@ -1,6 +1,6 @@
 // Shows offline.html when a page is opened without internet. Nothing else is kept:
 // bookings, bills and tracking always come fresh from the server.
-const CACHE = 'sec-offline-1'; // change the number when offline.html changes
+const CACHE = 'sec-offline-2'; // change the number when offline.html changes
 const PAGE = '/offline.html';
 
 self.addEventListener('install', (e) => {

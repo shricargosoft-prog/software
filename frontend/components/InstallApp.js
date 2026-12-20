@@ -6,13 +6,7 @@ import { COMPANY } from '@/lib/company';
 import { dismissInstall, installDismissed, useInstall } from '@/lib/install';
 
 function AppIcon() {
-  return (
-    <svg className="inst-icon" viewBox="0 0 34 34" aria-hidden="true">
-      <rect width="34" height="34" rx="8" fill="#ff3401" />
-      <path d="M9 13.5 17 9l8 4.5v8L17 26l-8-4.5z" fill="#fff" />
-      <path d="M9 13.5 17 18l8-4.5M17 18v8" stroke="#ff3401" strokeWidth="1.6" fill="none" />
-    </svg>
-  );
+  return <img className="inst-icon" src="/brand/emblem.svg" width="46" height="46" alt="" />;
 }
 
 // Opens the browser's install window; on an iPhone (which has none) it shows the three steps.

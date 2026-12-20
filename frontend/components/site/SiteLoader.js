@@ -36,12 +36,7 @@ export default function SiteLoader() {
   return (
     <div className={`sx-loader ${done ? 'is-done' : ''}`} aria-hidden="true">
       <div className="sx-loader-mark">
-        <svg width="64" height="64" viewBox="0 0 34 34">
-          <rect x="1" y="1" width="32" height="32" rx="8" fill="#ff3401" />
-          <path className="sx-loader-box" d="M9 13.5 17 9l8 4.5v8L17 26l-8-4.5z" fill="#fff" />
-          <path d="M9 13.5 17 18l8-4.5M17 18v8" stroke="#ff3401" strokeWidth="1.6" fill="none" />
-        </svg>
-        <span className="sx-loader-name">Shree Express<b>Cargo</b></span>
+        <img src="/brand/logo.svg" width="460" height="88" alt="" />
       </div>
       <div className="sx-loader-foot">
         <span>Bhiwandi · All India</span>

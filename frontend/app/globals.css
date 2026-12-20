@@ -265,10 +265,9 @@ input.changed { border-color: #f79009; background: #fffaeb; }
 /* ===================== Brand / logo ===================== */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .logo { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; }
-.logo-text { display: flex; flex-direction: column; line-height: 1.05; }
-.logo-text b { font-size: 18px; color: #12233f; letter-spacing: -.01em; }
-.logo-text small { font-size: 11px; font-weight: 800; letter-spacing: .32em; color: #ff3401; }
-.logo-light .logo-text b { color: #fff; }
+.logo img { display: block; flex: none; }
+.logo-full { height: 38px; width: auto; }
+.logo-light { background: #fff; border-radius: 9px; padding: 4px 9px; }
 .brand { text-decoration: none; display: inline-flex; }
 
 /* ===================== Public website ===================== */
@@ -326,7 +325,6 @@ input.changed { border-color: #f79009; background: #fffaeb; }
 /* Login & other pages inside the website layout */
 
 /* App top bar uses the light logo */
-.topbar .brand .logo-text b { font-size: 16px; }
 @media (max-width: 700px) { .topnav { gap: 10px; } .topnav .who { display: none; } }
 
 /* ---------- Login type chooser (Admin / Branch / Client) ---------- */
@@ -413,7 +411,7 @@ input.changed { border-color: #f79009; background: #fffaeb; }
 .shell-main { min-width: 0; }
 .shell-main .container { max-width: 1400px; padding: 22px 28px 48px; }
 
-@media (max-width: 1259px) {
+@media (max-width: 1359px) {
   .appbar-in { padding: 0 14px; min-height: 56px; flex-wrap: wrap; gap: 0; }
   .appbar .brand, .appbar .menu-btn { margin-block: 8px; }
   .appbar .menu-btn { display: grid; place-items: center; }
@@ -866,7 +864,7 @@ input.changed { border-color: #f79009; background: #fffaeb; }
   box-shadow: 0 16px 40px rgba(0, 0, 0, .35); animation: inst-up .4s cubic-bezier(.2, .8, .2, 1) both;
 }
 body:has(:is(input, select, textarea):focus) .inst-card { display: none; } /* never over the keyboard */
-.inst-icon { width: 46px; height: 46px; flex: none; }
+.inst-icon { width: 46px; height: 46px; flex: none; box-sizing: border-box; padding: 4px; background: #fff; border-radius: 11px; }
 .inst-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 15px; line-height: 1.25; }
 .inst-text span { font-size: 13px; color: #a6a29d; }
 .inst-go { flex: none; min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: #ff3401; color: #121213; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
