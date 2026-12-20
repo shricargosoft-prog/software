@@ -831,6 +831,29 @@ input.changed { border-color: #f79009; background: #fffaeb; }
 .data-table .tool-btn { white-space: nowrap; }
 .late { color: var(--danger); font-weight: 700; }
 
+/* ---------- Ledger ---------- */
+.ledger-stats { margin-bottom: 16px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.ledger-due { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: 14px; cursor: pointer; }
+.ledger-due input { width: 18px; height: 18px; margin: 0; accent-color: var(--primary); }
+.ledger-save { grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; }
+.ledger-save .tool-btn { margin: 0; }
+.ledger .seg { margin-bottom: 14px; }
+.ledger-head { display: none; }
+.ledger-table td:first-child, .ledger-table .num { white-space: nowrap; }
+@media screen and (max-width: 520px) { .ledger-stats { grid-template-columns: 1fr 1fr; } .ledger-stats .stat-value { font-size: 16px; } }
+@media print {
+  .ledger-head { display: flex; justify-content: space-between; gap: 30px; margin-bottom: 14px; font-size: 12px; }
+  .ledger-head > div { max-width: 50%; }
+  .ledger-head .pre { white-space: pre-line; }
+  .ledger-name { font-size: 16px; }
+  .ledger .card { border: 0; padding: 0; break-inside: auto; }
+  .ledger-table { font-size: 11.5px; }
+  .ledger-table tr { break-inside: avoid; }
+  .ledger-table td:nth-child(3) a { white-space: nowrap; }
+  .ledger-table tfoot { display: table-row-group; } /* only at the end, not on every page */
+  .ledger-table a { color: inherit; text-decoration: none; }
+}
+
 /* ---------- Install app (components/InstallApp.js), installed app ---------- */
 .app-only.app-only { display: none; }
 @media (display-mode: standalone) { .app-only.app-only { display: inline-flex; align-items: center; margin: 0 auto 0 0; } }

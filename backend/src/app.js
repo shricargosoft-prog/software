@@ -12,6 +12,7 @@ import { reportsRouter } from './modules/reports/reports.routes.js';
 import { operationsRouter } from './modules/operations/operations.routes.js';
 import { misRouter } from './modules/mis/mis.routes.js';
 import { acbRouter } from './modules/acb/acb.routes.js';
+import { ledgerRouter } from './modules/ledger/ledger.routes.js';
 import { gstr1Router } from './modules/gstr1/gstr1.routes.js';
 import { ratesRouter } from './modules/rates/rates.routes.js';
 import { expensesRouter } from './modules/expenses/expenses.routes.js';
@@ -73,6 +74,7 @@ app.use('/api/reports', requireRole('ADMIN', 'BRANCH'), reportsRouter); // branc
 app.use('/api/expenses', requireRole('ADMIN', 'BRANCH'), expensesRouter);
 app.use('/api/mis', requireRole('ADMIN', 'BRANCH'), misRouter); // branch: own branch only
 app.use('/api/acb', requireRole('ADMIN', 'BRANCH'), acbRouter); // client bills; branch: own clients only
+app.use('/api/ledger', requireRole('ADMIN', 'BRANCH'), ledgerRouter); // client ledger + payments; branch: own clients only
 app.use('/api/gstr1', requireRole('ADMIN', 'BRANCH'), gstr1Router); // GST return register; branch: own branch only
 app.use('/api/rates', requireRole('ADMIN', 'BRANCH'), ratesRouter); // client rates; changes: admin
 app.use('/api/operations', requireRole('ADMIN', 'BRANCH'), operationsRouter); // outward, inward, DRS, POD

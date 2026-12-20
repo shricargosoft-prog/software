@@ -30,7 +30,7 @@ const OPERATIONS = {
   ],
 };
 const MIS = { label: 'MIS Report', href: '/mis-report', icon: 'report' };
-const BILL = { label: 'Bill', icon: 'expenses', items: [['/acb', 'ACB', 'account'], ['/gstr1', 'GSTR-1 Return Register', 'report']] }; // ACB = Account Client Bill
+const BILL = { label: 'Bill', icon: 'expenses', items: [['/acb', 'ACB', 'account'], ['/ledger', 'Ledger', 'history'], ['/gstr1', 'GSTR-1 Return Register', 'report']] }; // ACB = Account Client Bill
 const MONEY = {
   label: 'Clients & money',
   icon: 'clients',
