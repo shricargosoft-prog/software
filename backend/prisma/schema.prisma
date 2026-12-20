@@ -253,6 +253,7 @@ model Party {
   phone         String?
   email         String?
   gstNumber     String?  @map("gst_number")
+  gstType       GstType? @map("gst_type") // GST on its account bookings; empty = automatic from the destination state
   address       String? // billing address
   city          String?
   state         String?

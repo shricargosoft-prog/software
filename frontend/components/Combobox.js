@@ -13,9 +13,11 @@ const Combobox = forwardRef(function Combobox(
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState(0);
   const listRef = useRef(null);
+  const typedRef = useRef(false); // the user typed something that is not picked yet
 
   // Sync text when the value is changed from outside (e.g. form reset)
   useEffect(() => {
+    typedRef.current = false;
     setQuery(value || '');
   }, [value]);
 
@@ -44,6 +46,7 @@ const Combobox = forwardRef(function Combobox(
 
   function pick(item) {
     const v = typeof item === 'string' ? item : item.custom;
+    typedRef.current = false;
     setQuery(v);
     setOpen(false);
     if (v !== value) onChange(v);
@@ -88,7 +91,9 @@ const Combobox = forwardRef(function Combobox(
 
   function onBlur() {
     setOpen(false);
-    if (query === (value || '')) return;
+    // Nothing typed: never clear a value that was just set from outside (the box may still show the old text)
+    if (!typedRef.current || query === (value || '')) return;
+    typedRef.current = false;
     const typed = resolveTyped();
     if (typed) pick(typed);
     else if (!query.trim()) onChange('');
@@ -112,6 +117,7 @@ const Combobox = forwardRef(function Combobox(
         placeholder={placeholder}
         value={query}
         onChange={(e) => {
+          typedRef.current = true;
           setQuery(e.target.value);
           setOpen(true);
         }}

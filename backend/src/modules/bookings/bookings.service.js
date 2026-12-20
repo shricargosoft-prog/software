@@ -41,8 +41,8 @@ async function createBooking(data, user, bookingType, party = null) {
   const userId = user.id;
   const branch = await bookingBranchFor(user);
   if (!branch) throw new BookingFieldError({ branch: 'Your login is not linked to a branch' });
-  // GST: same state as the booking branch -> CGST + SGST, otherwise IGST
-  const settings = { ...(await getSettings()), branchState: branch.state };
+  // GST: the type ticked on the client; none = same state as the booking branch -> CGST + SGST, otherwise IGST
+  const settings = { ...(await getSettings()), branchState: branch.state, gstType: party?.gstType ?? null };
   const calc = calculateBooking(data, settings);
   if (calc.ratePerKg === null) {
     throw new BookingFieldError({

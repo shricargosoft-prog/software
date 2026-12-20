@@ -128,6 +128,14 @@ test('rate not set -> ratePerKg is null and freight 0; rate 0 is allowed', () =>
   assert.equal(zero.ratePerKg, 0, 'a rate of 0 is allowed and is not "missing"');
 });
 
+test('GST type fixed for a client wins over the destination state', () => {
+  const same = calculateBooking({ destState: 'Gujarat', actualWeight: 10 }, { ...settings, gstType: 'IGST' });
+  assert.deepEqual([same.gstType, same.cgstAmount, same.sgstAmount, same.igstAmount], ['IGST', 0, 0, same.gstAmount]);
+  const other = calculateBooking({ destState: 'Kerala', actualWeight: 10 }, { ...settings, gstType: 'CGST_SGST' });
+  assert.deepEqual([other.gstType, other.igstAmount, other.cgstAmount], ['CGST_SGST', 0, other.sgstAmount]);
+  assert.equal(calculateBooking({ destState: 'Kerala', actualWeight: 10 }, { ...settings, gstType: null }).gstType, 'IGST');
+});
+
 test('calc files are identical in backend and frontend', () => {
   const backend = readFileSync(new URL('../src/lib/calc.js', import.meta.url), 'utf8');
   const frontend = readFileSync(new URL('../../frontend/lib/calc.js', import.meta.url), 'utf8');

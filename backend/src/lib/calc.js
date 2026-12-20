@@ -99,7 +99,8 @@ export function calculateBooking(input, settingsIn = DEFAULT_SETTINGS) {
   let sgstAmount = 0;
   let igstAmount = 0;
   if (input.destState) {
-    if (sameState(input.destState, settings.branchState)) {
+    // settings.gstType = fixed for this client; otherwise same state as the booking branch -> CGST + SGST
+    if (settings.gstType ? settings.gstType === 'CGST_SGST' : sameState(input.destState, settings.branchState)) {
       gstType = 'CGST_SGST';
       cgstAmount = round2((totalCharge * gstRate) / 2 / 100);
       sgstAmount = round2((totalCharge * gstRate) / 2 / 100);

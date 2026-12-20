@@ -6,7 +6,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { api } from '@/lib/api';
 import { STATES } from '@/lib/india-locations';
 
-const EMPTY = { name: '', contactPerson: '', phone: '', email: '', gstNumber: '', address: '', city: '', state: '', creditLimit: '', branchId: '' };
+const EMPTY = { name: '', contactPerson: '', phone: '', email: '', gstNumber: '', gstType: '', address: '', city: '', state: '', creditLimit: '', branchId: '' };
 
 // Add or edit a client (account holder). Admin picks the branch; a branch adds to its own.
 export default function ClientForm({ initial, onSaved, onCancel }) {
@@ -74,6 +74,18 @@ export default function ClientForm({ initial, onSaved, onCancel }) {
         {field('phone', 'Phone', { inputMode: 'tel' })}
         {field('email', 'Email', { type: 'email' })}
         {field('gstNumber', 'GST number', { placeholder: '24ABCDE1234F1Z5', style: { textTransform: 'uppercase' }, maxLength: 15 })}
+        <fieldset className="gst-type">
+          <legend>GST type</legend>
+          <div>
+            {[['CGST', 'CGST_SGST'], ['SGST', 'CGST_SGST'], ['IGST', 'IGST']].map(([name, type]) => (
+              <label key={name}>
+                <input type="checkbox" checked={form.gstType === type} onChange={(e) => setForm((f) => ({ ...f, gstType: e.target.checked ? type : '' }))} /> {name}
+              </label>
+            ))}
+          </div>
+          <small>{{ CGST_SGST: 'CGST + SGST on every account booking of this client', IGST: 'IGST on every account booking of this client' }[form.gstType] || 'None ticked: automatic, from the destination state'}</small>
+          {errors.gstType && <span className="field-error">{errors.gstType}</span>}
+        </fieldset>
         {field('address', 'Billing address', { wide: true })}
         {field('city', 'City')}
         <div className="field">

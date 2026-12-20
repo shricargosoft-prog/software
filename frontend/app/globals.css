@@ -116,6 +116,14 @@ input.invalid, input[aria-invalid='true'] { border-color: var(--danger); backgro
 .weight-summary .highlight { background: #e8f0fc; }
 .weight-summary small { color: var(--primary); font-size: 12px; }
 
+/* GST type of a client: CGST, SGST, IGST */
+.gst-type { border: 0; margin: 0; padding: 0; min-width: 0; }
+.gst-type legend { padding: 0; margin-bottom: 4px; font-size: 13px; font-weight: 600; color: #344054; }
+.gst-type > div { display: flex; flex-wrap: wrap; gap: 4px 18px; min-height: 36px; align-items: center; }
+.gst-type label { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; cursor: pointer; }
+.gst-type input { width: 18px; height: 18px; accent-color: var(--primary); }
+.gst-type small { color: var(--muted); font-size: 12px; }
+
 /* TO PAY checkbox */
 .topay-box {
   display: flex; align-items: center; gap: 10px; cursor: pointer;

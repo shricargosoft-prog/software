@@ -141,9 +141,10 @@ export default function CashBookingForm({ mode = 'cash' }) {
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, []);
 
-  // GST compares the destination with the booking branch's state
+  // GST: the type ticked on the client; otherwise the destination is compared with the booking branch's state
   const branchState = bookingBranch?.state || settings.branchState;
-  const calc = useMemo(() => calculateBooking(form, { ...settings, branchState }), [form, settings, branchState]);
+  const gstType = (isAccount && parties.find((p) => p.id === form.partyId)?.gstType) || null;
+  const calc = useMemo(() => calculateBooking(form, { ...settings, branchState, gstType }), [form, settings, branchState, gstType]);
   const cities = useMemo(() => citiesOf(form.destState), [form.destState]);
 
   function update(field, value) {

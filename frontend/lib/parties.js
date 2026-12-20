@@ -5,7 +5,7 @@ export function partyLabels(parties, withBranch) {
     let label = withBranch ? `${p.name} (${p.branch.code})` : p.name;
     if (seen[label]) label = `${label} #${p.id}`;
     seen[label] = true;
-    return { id: p.id, name: p.name, label, email: p.email };
+    return { id: p.id, name: p.name, label, email: p.email, gstType: p.gstType };
   });
 }
 

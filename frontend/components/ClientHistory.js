@@ -67,6 +67,7 @@ export default function ClientHistory({ endpoint, initialMonth, readOnly = false
     party.phone && ['Phone', party.phone],
     party.email && ['Email', party.email],
     party.gstNumber && ['GST', party.gstNumber],
+    party.gstType && ['GST type', party.gstType === 'IGST' ? 'IGST' : 'CGST + SGST'],
     (party.address || party.city) && ['Address', [party.address, party.city, party.state].filter(Boolean).join(', ')],
     party.creditLimit !== null && party.creditLimit !== undefined && ['Credit limit', formatINR(party.creditLimit)],
     !readOnly && ['Login', party.login ? `${party.login.username}${party.login.isActive ? '' : ' (blocked)'}` : 'No login yet'],

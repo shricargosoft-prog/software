@@ -19,6 +19,7 @@ const partySelect = {
   phone: true,
   email: true,
   gstNumber: true,
+  gstType: true,
   address: true,
   city: true,
   state: true,
@@ -81,6 +82,10 @@ function validate(b, user, { partial = false } = {}) {
     if (g && !GSTIN_RE.test(g)) fields.gstNumber = 'GST number must be 15 characters, e.g. 24ABCDE1234F1Z5';
     else data.gstNumber = g || null;
   }
+  if (!(b.gstType === undefined && partial)) {
+    if (b.gstType && !['CGST_SGST', 'IGST'].includes(b.gstType)) fields.gstType = 'Tick CGST + SGST, or IGST';
+    else data.gstType = b.gstType || null;
+  }
   if (!(b.creditLimit === undefined && partial)) {
     if (b.creditLimit === '' || b.creditLimit === null || b.creditLimit === undefined) data.creditLimit = null;
     else if (!(Number(b.creditLimit) >= 0) || Number(b.creditLimit) > 1e10) fields.creditLimit = 'Credit limit must be 0 or more';
@@ -111,7 +116,7 @@ partiesRouter.get('/', async (req, res) => {
   const parties = await prisma.party.findMany({
     where: { ...(branchId ? { branchId } : {}), ...(req.query.active === '1' ? { isActive: true } : {}) },
     orderBy: { name: 'asc' },
-    select: { id: true, name: true, isActive: true, branch: { select: { id: true, name: true, code: true } }, login: { select: { id: true } } },
+    select: { id: true, name: true, isActive: true, gstType: true, branch: { select: { id: true, name: true, code: true } }, login: { select: { id: true } } },
   });
   res.json({ parties });
 });
