@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { calculateBooking } from '../src/lib/calc.js';
+import { validateAccountBooking, validateCashBooking } from '../src/modules/bookings/bookings.validation.js';
 
 const settings = {
   volumetricDivisor: 27000,
@@ -85,7 +86,23 @@ test('freight = higher of actual charge and volumetric charge (cupboard)', () =>
   assert.equal(r.grandTotal, 9404.6);
 });
 
-test('typed freight / fuel values are ignored (they are locked)', () => {
+test('cash booking: typed rate and fuel replace the automatic ones', () => {
+  const r = calculateBooking({ destState: 'Gujarat', actualWeight: 10, customRate: '25.5', customFuel: '40' }, settings);
+  assert.deepEqual([r.ratePerKg, r.freightCharge, r.fuelCharge, r.fuelPercent, r.totalCharge], [25.5, 255, 40, 0, 295]);
+  const auto = calculateBooking({ destState: 'Gujarat', actualWeight: 10, customRate: '', customFuel: null }, settings);
+  assert.deepEqual([auto.freightCharge, auto.fuelCharge], [200, 20]);
+  assert.equal(calculateBooking({ actualWeight: 10, customFuel: 0 }, settings).fuelCharge, 0, 'no fuel charge is allowed');
+  assert.equal(calculateBooking({ actualWeight: 10, customRate: 30 }, { ...settings, freightRate: null }).freightCharge, 300);
+});
+
+test('account booking keeps the automatic rate and fuel, wrong typed values are refused', () => {
+  const { data } = validateAccountBooking({ customRate: 1, customFuel: 1 });
+  assert.deepEqual([data.customRate, data.customFuel], [null, null]);
+  const { errors } = validateCashBooking({ customRate: -5, customFuel: 'abc' });
+  assert.ok(errors.customRate && errors.customFuel);
+});
+
+test('a typed freight amount is ignored (rate × weight only)', () => {
   const r = calculateBooking({ destState: 'Gujarat', actualWeight: 10, freightCharge: 99999, fuelCharge: 5 }, settings);
   assert.equal(r.freightCharge, 200);
   assert.equal(r.fuelCharge, 20);

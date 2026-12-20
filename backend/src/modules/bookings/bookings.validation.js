@@ -54,7 +54,15 @@ export function validateCashBooking(body = {}) {
   else if (actual.value <= 0) errors.actualWeight = 'Actual weight must be more than 0';
   data.actualWeight = actual.value;
 
-  // Freight and fuel are calculated on the server (locked); only docket charge is typed
+  // Cash booking only: rate (₹/kg) and fuel charge (₹) typed by hand. Empty = automatic, from Settings.
+  for (const k of ['customRate', 'customFuel']) {
+    const n = optionalNumber(body[k]);
+    if (n.error) errors[k] = n.error;
+    else if (n.value > 100_000) errors[k] = 'Must be 1,00,000 or less';
+    data[k] = n.value;
+  }
+
+  // Freight is always calculated on the server
   const docket = optionalNumber(body.docketCharge);
   if (docket.error) errors.docketCharge = docket.error;
   data.docketCharge = docket.value ?? 0;
@@ -109,8 +117,9 @@ export function validateCashBooking(body = {}) {
 
 // Account booking = cash booking fields + client + handling / ODA charges.
 // No "To Pay": the amount goes to the client's monthly bill.
+// Rate and fuel stay automatic here, whatever the browser sends.
 export function validateAccountBooking(body = {}) {
-  const { errors, data } = validateCashBooking(body);
+  const { errors, data } = validateCashBooking({ ...body, customRate: null, customFuel: null });
   const partyId = Number(body.partyId);
   if (!Number.isInteger(partyId) || partyId < 1) errors.partyId = 'Select a client';
   data.partyId = partyId;

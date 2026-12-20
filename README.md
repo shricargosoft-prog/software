@@ -70,12 +70,12 @@ npm run db:studio --prefix backend   # view/edit database tables in the browser
 | gst_rate | 18 | Same state → CGST rate/2 + SGST rate/2, else IGST |
 | branch_state | Gujarat | Booking branch state |
 | weight_round_step | 0.5 | Chargeable weight rounded UP to this step (kg). 0 = no rounding |
-| fuel_percent | 10 | Fuel charge = freight × this % (locked on the booking form) |
+| fuel_percent | 10 | Fuel charge = freight × this % (Cash Booking can type another amount; locked in Account Booking) |
 
 | freight_rate | (not set) | Freight ₹ per kg, same for every destination. Bookings cannot be saved until the admin sets it |
 
 Freight = higher of (actual weight × rate) and (volumetric weight × rate), both rounded up first. Freight and fuel are
-calculated automatically and cannot be edited on the booking form.
+calculated automatically; Cash Booking can type its own rate and fuel charge, Account Booking cannot.
 **E-way bills**: any number per booking (12 digits each, scanner friendly), table `booking_eway_bills`.
 
 Admins change these on the **Settings** screen (`/settings`). Changes apply to new bookings only; each booking stores the values it was calculated with.

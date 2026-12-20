@@ -73,17 +73,19 @@ export function calculateBooking(input, settingsIn = DEFAULT_SETTINGS) {
   const dimensionBoxes = dimensions.reduce((sum, d) => sum + d.quantity, 0);
 
   // Freight is automatic: charge for actual weight vs charge for volumetric weight,
-  // whichever is MORE. One rate (₹/kg) for every destination, set by the admin.
-  const rawRate = settings.freightRate;
+  // whichever is MORE. The rate (₹/kg) comes from Settings; a cash booking may type its own (customRate).
+  const typed = (v) => v !== null && v !== undefined && v !== '' && Number(v) >= 0;
+  const rawRate = typed(input.customRate) ? round2(Number(input.customRate)) : settings.freightRate;
   const ratePerKg = rawRate === null || rawRate === undefined || rawRate === '' || !(Number(rawRate) >= 0) ? null : Number(rawRate);
   const rate = ratePerKg ?? 0;
   const actualCharge = round2(roundUpTo(actualWeight, weightRoundStep) * rate);
   const volumetricCharge = round2(roundUpTo(volumetricWeight, weightRoundStep) * rate);
   const freightCharge = Math.max(actualCharge, volumetricCharge);
 
-  // Fuel is automatic: a % of freight
-  const fuelPercent = toNum(settings.fuelPercent);
-  const fuelCharge = round2((freightCharge * fuelPercent) / 100);
+  // Fuel is a % of freight; a cash booking may type its own amount (customFuel), then there is no %
+  const ownFuel = typed(input.customFuel);
+  const fuelPercent = ownFuel ? 0 : toNum(settings.fuelPercent);
+  const fuelCharge = ownFuel ? round2(Number(input.customFuel)) : round2((freightCharge * fuelPercent) / 100);
 
   const docketCharge = round2(toNum(input.docketCharge));
   // Account bookings only (0 for cash): handling and ODA (out of delivery area)

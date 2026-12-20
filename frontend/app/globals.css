@@ -641,7 +641,7 @@ input.changed { border-color: #f79009; background: #fffaeb; }
 .delete-btn:hover { background: var(--danger-bg); border-color: var(--danger); }
 .delete-btn:disabled { opacity: .6; cursor: default; }
 
-/* ---------- Booking history beside the Cash Booking form ---------- */
+/* ---------- Booking history beside the Account Booking form ---------- */
 .bpanel { padding: 14px; }
 .bpanel-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 10px; font-size: 13px; }
 .bpanel-head h2 { margin: 0; }
@@ -720,3 +720,4 @@ input.changed { border-color: #f79009; background: #fffaeb; }
 .manifest-signs span { border-top: 1px solid #000; padding-top: 4px; min-width: 200px; }
 .manifest .docket-table th { width: auto; }
 .pod-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 14px; flex: none; font-size: 14px; }
+.link-like.auto-link { align-self: flex-start; font-size: 12px; font-weight: 500; }

@@ -46,7 +46,7 @@ async function createBooking(data, user, bookingType, party = null) {
   const calc = calculateBooking(data, settings);
   if (calc.ratePerKg === null) {
     throw new BookingFieldError({
-      freightRate: 'Freight rate (₹ per kg) is not set yet. Ask the admin to set it in Settings.',
+      customRate: bookingType === 'CASH' ? 'Enter the rate (₹ per kg)' : 'Freight rate (₹ per kg) is not set yet. Ask the admin to set it in Settings.',
     });
   }
 

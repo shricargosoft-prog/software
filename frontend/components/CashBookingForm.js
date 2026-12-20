@@ -28,6 +28,8 @@ const emptyForm = (keep = {}) => ({
   totalBoxes: '',
   actualWeight: '',
   dimensions: [emptyDim()],
+  customRate: null, // cash booking: null = automatic (Settings), otherwise what was typed
+  customFuel: null,
   docketCharge: '',
   ewayBills: [],
   ewayInput: '',
@@ -35,7 +37,7 @@ const emptyForm = (keep = {}) => ({
 });
 
 // Field order, used to focus the first field with an error
-const FIELD_ORDER = ['partyId', 'docketNumber', 'bookingDate', 'destState', 'destCity', 'senderName', 'receiverName', 'invoiceNumber', 'invoiceAmount', 'totalBoxes', 'actualWeight'];
+const FIELD_ORDER = ['partyId', 'docketNumber', 'bookingDate', 'destState', 'destCity', 'senderName', 'receiverName', 'invoiceNumber', 'invoiceAmount', 'totalBoxes', 'actualWeight', 'customRate', 'customFuel', 'docketCharge'];
 
 function validate(f, isAccount) {
   const e = {};
@@ -50,6 +52,9 @@ function validate(f, isAccount) {
   else if (!Number.isInteger(Number(f.totalBoxes)) || Number(f.totalBoxes) < 1) e.totalBoxes = 'Enter a whole number, 1 or more';
   if (f.actualWeight === '') e.actualWeight = 'Actual weight is required';
   else if (!(toNum(f.actualWeight) > 0)) e.actualWeight = 'Must be more than 0';
+  for (const k of ['customRate', 'customFuel']) {
+    if (f[k] && !(Number(f[k]) >= 0 && Number(f[k]) <= 100_000)) e[k] = 'Must be between 0 and 1,00,000';
+  }
   for (const k of ['invoiceAmount', 'docketCharge', 'handlingCharge', 'odaCharge']) {
     if (f[k] !== '' && !(Number(f[k]) >= 0)) e[k] = 'Must be 0 or more';
   }
@@ -222,7 +227,8 @@ export default function CashBookingForm({ mode = 'cash' }) {
     if (savingRef.current) return;
     const errs = validate(form, isAccount);
     if (calc.ratePerKg === null) {
-      setMessage({ type: 'error', text: 'Freight rate (₹ per kg) is not set yet. Ask the admin to set it in Settings.' });
+      setMessage({ type: 'error', text: isAccount ? 'Freight rate (₹ per kg) is not set yet. Ask the admin to set it in Settings.' : 'Enter the rate (₹ per kg) in Charges.' });
+      if (!isAccount) document.getElementById('f-customRate')?.focus();
       return;
     }
     // An e-way bill typed but not yet added is included automatically
@@ -247,6 +253,9 @@ export default function CashBookingForm({ mode = 'cash' }) {
         delete payload.partyId;
         delete payload.handlingCharge;
         delete payload.odaCharge;
+      } else {
+        delete payload.customRate;
+        delete payload.customFuel;
       }
       const { booking } = await api(`/bookings/${mode}`, { method: 'POST', body: JSON.stringify(payload) });
       setLastSaved(booking);
@@ -297,6 +306,11 @@ export default function CashBookingForm({ mode = 'cash' }) {
 
   const err = (k) => (errors[k] ? <span className="field-error">{errors[k]}</span> : null);
   const cls = (k) => (errors[k] ? 'invalid' : undefined);
+  // Cash booking: shows the automatic value until something is typed
+  const typedOrAuto = (k, auto) => (
+    <input id={`f-${k}`} data-nav type="number" min="0" step="any" inputMode="decimal" onWheel={noWheel} className={cls(k)} value={form[k] ?? auto} placeholder={String(auto)} onChange={(e) => update(k, e.target.value)} />
+  );
+  const backToAuto = (k) => <button type="button" className="link-like auto-link" onClick={() => update(k, null)}>Back to automatic</button>;
   const docketExists = docketCheck.status === 'exists' && docketCheck.value === form.docketNumber.trim();
   const boxMismatch = calc.dimensionBoxes > 0 && form.totalBoxes !== '' && calc.dimensionBoxes !== Number(form.totalBoxes);
 
@@ -557,15 +571,26 @@ export default function CashBookingForm({ mode = 'cash' }) {
           <h2>Charges</h2>
           {calc.ratePerKg === null && (
             <div className="alert warn">
-              Freight rate (₹ per kg) is not set yet.{' '}
+              Freight rate (₹ per kg) is not set yet.{isAccount ? '' : ' Type the rate below for this booking.'}{' '}
               {user?.role === 'ADMIN' ? <a href="/settings">Set it in Settings</a> : 'Ask the admin to set it in Settings.'}
             </div>
           )}
           <div className="charge-calc">
             <div>
-              <span>Rate</span>
-              <b>{calc.ratePerKg === null ? '—' : `${formatINR(calc.ratePerKg)} / kg`}</b>
-              <small>same for all destinations</small>
+              {isAccount ? (
+                <>
+                  <span>Rate</span>
+                  <b>{calc.ratePerKg === null ? '—' : `${formatINR(calc.ratePerKg)} / kg`}</b>
+                  <small>same for all destinations</small>
+                </>
+              ) : (
+                <>
+                  <label htmlFor="f-customRate"><span>Rate (₹ per kg) ✎</span></label>
+                  {typedOrAuto('customRate', calc.ratePerKg ?? '')}
+                  {err('customRate')}
+                  {form.customRate !== null ? backToAuto('customRate') : <small>{calc.ratePerKg === null ? 'type the rate for this booking' : 'from Settings, you can change it'}</small>}
+                </>
+              )}
             </div>
             <div className={calc.chargedBy === 'ACTUAL' ? 'used' : undefined}>
               <span>Actual charge</span>
@@ -585,9 +610,20 @@ export default function CashBookingForm({ mode = 'cash' }) {
               <span className="field-help">Higher of actual / volumetric charge</span>
             </div>
             <div className="field">
-              <span>Fuel Charge (₹) 🔒</span>
-              <div className="locked-value">{formatINR(calc.fuelCharge)}</div>
-              <span className="field-help">{calc.fuelPercent}% of freight</span>
+              {isAccount ? (
+                <>
+                  <span>Fuel Charge (₹) 🔒</span>
+                  <div className="locked-value">{formatINR(calc.fuelCharge)}</div>
+                  <span className="field-help">{calc.fuelPercent}% of freight</span>
+                </>
+              ) : (
+                <>
+                  <label htmlFor="f-customFuel">Fuel Charge (₹) ✎</label>
+                  {typedOrAuto('customFuel', calc.fuelCharge)}
+                  {err('customFuel')}
+                  {form.customFuel !== null ? backToAuto('customFuel') : <span className="field-help">{calc.fuelPercent}% of freight, you can change it</span>}
+                </>
+              )}
             </div>
             <label className="field">
               <span>Docket Charge (₹)</span>
@@ -680,7 +716,7 @@ export default function CashBookingForm({ mode = 'cash' }) {
           <dl>
             <dt>Chargeable Weight</dt><dd>{formatKg(calc.chargeableWeight)}</dd>
             <dt>Freight{calc.ratePerKg !== null && ` (${formatINR(calc.ratePerKg)}/kg)`}</dt><dd>{formatINR(calc.freightCharge)}</dd>
-            <dt>Fuel ({calc.fuelPercent}%)</dt><dd>{formatINR(calc.fuelCharge)}</dd>
+            <dt>Fuel{calc.fuelPercent > 0 && ` (${calc.fuelPercent}%)`}</dt><dd>{formatINR(calc.fuelCharge)}</dd>
             <dt>Docket</dt><dd>{formatINR(calc.docketCharge)}</dd>
             {isAccount && (
               <>
@@ -717,7 +753,7 @@ export default function CashBookingForm({ mode = 'cash' }) {
             {form.ewayBills.length > 0 && <><br />E-way bills: {form.ewayBills.length}</>}
           </p>
         </section>
-        {!isAccount && <BookingPanel savedId={lastSaved?.id} />}
+        {isAccount && <BookingPanel savedId={lastSaved?.id} />}
       </aside>
     </form>
   );

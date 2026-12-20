@@ -82,7 +82,7 @@ export default function PrintDocket() {
       <table className="docket-table charges">
         <tbody>
           <tr><th>Freight ({formatINR(b.ratePerKg)}/kg)</th><td>{formatINR(b.freightCharge)}</td></tr>
-          <tr><th>Fuel ({Number(b.fuelPercent)}%)</th><td>{formatINR(b.fuelCharge)}</td></tr>
+          <tr><th>Fuel{Number(b.fuelPercent) > 0 && ` (${Number(b.fuelPercent)}%)`}</th><td>{formatINR(b.fuelCharge)}</td></tr>
           <tr><th>Docket</th><td>{formatINR(b.docketCharge)}</td></tr>
           {Number(b.handlingCharge) > 0 && <tr><th>Handling</th><td>{formatINR(b.handlingCharge)}</td></tr>}
           {Number(b.odaCharge) > 0 && <tr><th>ODA</th><td>{formatINR(b.odaCharge)}</td></tr>}
