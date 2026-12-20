@@ -25,7 +25,7 @@ export const STATUS_LABELS = {
 const select = {
   id: true, docketNumber: true, bookingDate: true, bookingType: true, senderName: true, receiverName: true,
   originState: true, destCity: true, destState: true, invoiceNumber: true, totalBoxes: true, actualWeight: true,
-  expectedDeliveryDate: true, currentStatus: true,
+  currentStatus: true,
   branch: { select: { city: true } },
   party: { select: { id: true, name: true } },
   pod: { select: { bookingId: true } },
@@ -33,7 +33,7 @@ const select = {
 };
 
 export function toRow(b, serial, settings) {
-  const edd = b.expectedDeliveryDate || expectedDelivery(b.bookingDate, b.originState, b.destState, settings);
+  const edd = expectedDelivery(b.bookingDate, b.originState, b.destState, settings);
   const delivered = b.currentStatus === 'DELIVERED' ? b.trackingEvents[0]?.createdAt : null;
   return {
     serial,

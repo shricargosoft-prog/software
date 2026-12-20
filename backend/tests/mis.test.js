@@ -13,10 +13,10 @@ const booking = {
 
 test('status words are the same on the website and in the report', () => assert.deepEqual(STATUS_LABELS, WEB_LABELS));
 
-test('EDD: saved date first, otherwise booking date + days of same / other state', () => {
+test('EDD: booking date + days of same / other state, always from the settings of now', () => {
   assert.equal(toRow(booking, 1, settings).edd, '2027-01-02');
   assert.equal(toRow({ ...booking, destState: 'Delhi' }, 1, settings).edd, '2027-01-06');
-  assert.equal(toRow({ ...booking, expectedDeliveryDate: new Date('2027-02-01T00:00:00Z') }, 1, settings).edd, '2027-02-01');
+  assert.equal(toRow({ ...booking, expectedDeliveryDate: new Date('2027-02-01T00:00:00Z') }, 1, { eddSameStateDays: 5, eddOtherStateDays: 7 }).edd, '2027-01-04'); // an old saved date does not count
 });
 
 test('ADD is the delivery date in India, only once delivered', () => {

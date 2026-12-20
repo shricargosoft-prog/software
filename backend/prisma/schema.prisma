@@ -35,7 +35,7 @@ model Booking {
   bookingType          BookingType @default(CASH) @map("booking_type")
   docketNumber         String      @unique @map("docket_number")
   bookingDate          DateTime    @map("booking_date") @db.Date
-  expectedDeliveryDate DateTime?   @map("expected_delivery_date") @db.Date // EDD, from the days in Settings
+  expectedDeliveryDate DateTime?   @map("expected_delivery_date") @db.Date // not used any more: EDD is worked out from the days in Settings (mis/edd.js)
 
   originState String @map("origin_state") // branch state at the time of booking
   destState   String @map("dest_state")

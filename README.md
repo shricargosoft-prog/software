@@ -15,7 +15,7 @@ Built so far:
 - **Roles**: Admin (everything) · Branch (own branch: Cash Booking, own bookings) · Client (own data, read-only; "My Shipments" page fills up in later phases)
 - **Branches** (admin): add/edit/disable branches (name, code, city, state). GST uses the booking branch's state. Main hub: Bhiwandi (moved from Ahmedabad).
 - **Logins** (admin): one admin; create a Branch login (one per branch) or a Client login (creates the client too); set password, log out from all devices, block/unblock
-- **Settings** (admin): GST rate, fuel %, freight rate (₹/kg), volumetric formula, weight rounding, with a live example
+- **Settings** (admin): volumetric formula, weight rounding (with an example) and the EDD days of the MIS report
 - **Cash Booking** (admin + branch): form (automatic freight + fuel, multiple e-way bills) → save → printable docket
 - **Layout**: top bar with dropdown menus (☰ opens the same menu on phones), works on desktop, tablet and mobile
 - **Dashboard** (admin: all branches or one; branch: own): profit / loss for the month, revenue (before GST), expenses, bookings, parcels, clients; Profit & loss line chart (day by day, month running total, last 12 months; hover or ←/→ keys; "Show as table"); revenue by branch; Cash / To Pay / Account split; top clients; client list with branch tabs; latest bookings
@@ -78,7 +78,7 @@ Freight = higher of (actual weight × rate) and (volumetric weight × rate), bot
 calculated automatically; Cash Booking can type its own rate and fuel charge, Account Booking cannot.
 **E-way bills**: any number per booking (12 digits each, scanner friendly), table `booking_eway_bills`.
 
-Admins change these on the **Settings** screen (`/settings`). Changes apply to new bookings only; each booking stores the values it was calculated with.
+Admins change the weight values and the EDD days on the **Settings** screen (`/settings`); freight rate, fuel % and GST rate have no screen. Weight changes apply to new bookings only (each booking stores the values it was calculated with); EDD days count for every booking in the MIS report.
 
 ## API
 

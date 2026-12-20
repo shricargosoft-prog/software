@@ -618,8 +618,7 @@ export default function CashBookingForm({ mode = 'cash' }) {
           )}
           {!isAccount && calc.ratePerKg === null && (
             <div className="alert warn">
-              Freight rate (₹ per kg) is not set yet. Type the rate below for this booking.{' '}
-              {user?.role === 'ADMIN' ? <a href="/settings">Set it in Settings</a> : 'Ask the admin to set it in Settings.'}
+              Type the rate (₹ per kg) below for this booking.
             </div>
           )}
           <div className="charge-calc">
@@ -646,7 +645,7 @@ export default function CashBookingForm({ mode = 'cash' }) {
                   <label htmlFor="f-customRate"><span>Rate (₹ per kg) ✎</span></label>
                   {typedOrAuto('customRate', calc.ratePerKg ?? '')}
                   {err('customRate')}
-                  {form.customRate !== null ? backToAuto('customRate') : <small>{calc.ratePerKg === null ? 'type the rate for this booking' : 'from Settings, you can change it'}</small>}
+                  {form.customRate !== null ? backToAuto('customRate') : <small>{calc.ratePerKg === null ? 'type the rate for this booking' : 'general rate, you can change it'}</small>}
                 </>
               )}
             </div>

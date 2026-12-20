@@ -127,7 +127,7 @@ function FixedCharges({ client, isAdmin, generalFuel, onCharges }) {
           <button type="submit" className="primary-btn auto" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
         </form>
       )}
-      {isAdmin && <p className="muted small rate-note">Empty fuel = {formatNumber(generalFuel)}% from Settings. Empty docket charge = typed on each booking.</p>}
+      {isAdmin && <p className="muted small rate-note">Empty fuel = {formatNumber(generalFuel)}% (general). Empty docket charge = typed on each booking.</p>}
       {msg && <div className={`alert ${msg.type}`} role="status">{msg.text}</div>}
     </section>
   );
