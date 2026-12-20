@@ -83,7 +83,7 @@ export default function ClientForm({ initial, onSaved, onCancel }) {
               </label>
             ))}
           </div>
-          <small>{{ CGST_SGST: 'CGST + SGST on every account booking of this client', IGST: 'IGST on every account booking of this client' }[form.gstType] || 'None ticked: automatic, from the destination state'}</small>
+          <small>{{ CGST_SGST: `CGST + SGST on every account booking and bill of this client${isEdit ? ', also the ones already saved' : ''}`, IGST: `IGST on every account booking and bill of this client${isEdit ? ', also the ones already saved' : ''}` }[form.gstType] || 'None ticked: automatic, from the destination state'}</small>
           {errors.gstType && <span className="field-error">{errors.gstType}</span>}
         </fieldset>
         {field('address', 'Billing address', { wide: true })}

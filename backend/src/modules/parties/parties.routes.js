@@ -103,6 +103,25 @@ function validate(b, user, { partial = false } = {}) {
   return { fields, data };
 }
 
+// The client's GST type also goes on its saved account bookings, so old and new dockets on a bill agree.
+// No type = automatic again (booking branch's state against the destination). Only the GST split and grand total change.
+const applyClientGst = (partyId) => prisma.$executeRaw`
+  UPDATE bookings b SET
+    gst_type = w.type, cgst_amount = w.half, sgst_amount = w.half, igst_amount = w.igst,
+    gst_amount = 2 * w.half + w.igst, grand_total = b.total_charge + 2 * w.half + w.igst, updated_at = now()
+  FROM (
+    SELECT x.id, x.type,
+      CASE WHEN x.type = 'CGST_SGST' THEN ROUND(x.total_charge * x.gst_rate / 200, 2) ELSE 0 END AS half,
+      CASE WHEN x.type = 'IGST' THEN ROUND(x.total_charge * x.gst_rate / 100, 2) ELSE 0 END AS igst
+    FROM (
+      SELECT k.id, k.total_charge, k.gst_rate, COALESCE(p.gst_type,
+        (CASE WHEN LOWER(TRIM(k.origin_state)) = LOWER(TRIM(k.dest_state)) THEN 'CGST_SGST' ELSE 'IGST' END)::"GstType") AS type
+      FROM bookings k JOIN parties p ON p.id = k.party_id
+      WHERE p.id = ${partyId} AND k.booking_type = 'ACCOUNT'
+    ) x
+  ) w
+  WHERE b.id = w.id AND b.gst_type <> w.type`;
+
 async function checkBranch(fields, branchId) {
   if (!branchId || fields.branchId) return;
   const br = await prisma.branch.findUnique({ where: { id: branchId } });
@@ -155,6 +174,7 @@ partiesRouter.patch('/:id', async (req, res) => {
     ops.push(prisma.user.update({ where: { id: current.login.id }, data: { isActive: data.isActive } }));
     if (!data.isActive) ops.push(prisma.session.deleteMany({ where: { userId: current.login.id } }));
   }
+  if (data.gstType !== undefined && (data.gstType || current.gstType)) ops.push(applyClientGst(current.id));
   const [party] = await prisma.$transaction(ops);
   res.json({ party });
 });
