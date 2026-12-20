@@ -62,7 +62,7 @@ export function TypeChip({ type, toPay }) {
   return toPay ? <span className="chip chip-topay">To Pay</span> : <span className="chip chip-cash">Cash</span>;
 }
 
-// "All branches | Ahmedabad Hub | Baroda ..." tabs. value = branch id or '' for all
+// "All branches | Bhiwandi Hub | Baroda ..." tabs. value = branch id or '' for all
 export function BranchTabs({ branches, value, onChange, allLabel = 'All branches', countKey }) {
   return (
     <div className="tabs" role="tablist" aria-label="Branch">

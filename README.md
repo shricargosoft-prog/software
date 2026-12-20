@@ -13,14 +13,14 @@ Built so far:
 - **Public website** (`/`): home page, Track Shipment box, Login button. Tracking page `/track/<docket>` (no login). Installable as an app (PWA).
 - **Login** (`/login`): first choose **Admin Login**, **Branch Login** or **Client Login**, then that type's form (login ID or email + password, or Touch ID / fingerprint). Forgot password with email OTP. A login only works on its own type's form.
 - **Roles**: Admin (everything) · Branch (own branch: Cash Booking, own bookings) · Client (own data, read-only; "My Shipments" page fills up in later phases)
-- **Branches** (admin): add/edit/disable branches (name, code, city, state). GST uses the booking branch's state. Main hub: Ahmedabad.
+- **Branches** (admin): add/edit/disable branches (name, code, city, state). GST uses the booking branch's state. Main hub: Bhiwandi (moved from Ahmedabad).
 - **Logins** (admin): one admin; create a Branch login (one per branch) or a Client login (creates the client too); set password, log out from all devices, block/unblock
 - **Settings** (admin): GST rate, fuel %, freight rate (₹/kg), volumetric formula, weight rounding, with a live example
 - **Cash Booking** (admin + branch): form (automatic freight + fuel, multiple e-way bills) → save → printable docket
 - **Layout**: top bar with dropdown menus (☰ opens the same menu on phones), works on desktop, tablet and mobile
 - **Dashboard** (admin: all branches or one; branch: own): profit / loss for the month, revenue (before GST), expenses, bookings, parcels, clients; Profit & loss line chart (day by day, month running total, last 12 months; hover or ←/→ keys; "Show as table"); revenue by branch; Cash / To Pay / Account split; top clients; client list with branch tabs; latest bookings
 - **Account Booking** (admin + branch): same as Cash Booking + searchable client at the top, Handling and ODA charges, no To Pay (goes on the client's monthly bill)
-- **Clients** (admin: all; branch: own): branch tabs (All / Ahmedabad / …), search, month figures, add / edit / deactivate; click a client → full month history: every docket, charges breakdown, monthly bill for 12 months, where it sent parcels, Excel export, print
+- **Clients** (admin: all; branch: own): branch tabs (All / Bhiwandi / …), search, month figures, add / edit / deactivate; click a client → full month history: every docket, charges breakdown, monthly bill for 12 months, where it sent parcels, Excel export, print
 - **Booking History**: every booking by branch tab, month, type (Cash / To Pay / Account), client, status, search (docket, names, city, invoice, e-way bill); totals; Excel export
 - **Revenue**: money generated per branch this month vs last month, and all branches together; head-office expenses; 12-month chart
 - **Expenses**: rent, salary, fuel… per branch or head office; used for profit / loss
@@ -35,8 +35,8 @@ Open http://localhost:3000/login, choose the type, then enter:
 | Login type | Login ID | Password | What it is |
 |---|---|---|---|
 | Admin Login | `admin` (or `admin@shreeexpress.local`) | `12345678` | the one admin |
-| Branch Login | `ahmedabad` | `12345678` | Ahmedabad Hub branch |
-| Client Login | `demotraders` | `12345678` | client "Demo Traders" (Ahmedabad Hub) |
+| Branch Login | `bhiwandi` (databases made before the hub moved: `ahmedabad`) | `12345678` | Bhiwandi Hub branch |
+| Client Login | `demotraders` | `12345678` | client "Demo Traders" (Bhiwandi Hub) |
 
 Created by the seed on your Mac only. A yellow banner reminds you while a password is temporary.
 **Before going live:** change every password (My Account → Change password). In production

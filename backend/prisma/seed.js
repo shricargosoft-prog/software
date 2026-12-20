@@ -22,8 +22,8 @@ console.log('Default settings ready');
 // Main hub branch
 let hub = await prisma.branch.findFirst({ where: { isHub: true } });
 if (!hub) {
-  hub = await prisma.branch.create({ data: { name: 'Ahmedabad Hub', code: 'AHD', city: 'Ahmedabad', state: 'Gujarat', isHub: true } });
-  console.log('Main hub branch created: Ahmedabad Hub');
+  hub = await prisma.branch.create({ data: { name: 'Bhiwandi Hub', code: 'BWD', city: 'Bhiwandi', state: 'Maharashtra', isHub: true } });
+  console.log('Main hub branch created: Bhiwandi Hub');
 }
 
 // The ONE admin.
@@ -55,11 +55,11 @@ if (!isProd) {
     });
     testLogins.push('Admin  : admin');
   }
-  if (!(await prisma.user.findUnique({ where: { branchId: hub.id } })) && !(await prisma.user.findUnique({ where: { username: 'ahmedabad' } }))) {
+  if (!(await prisma.user.findUnique({ where: { branchId: hub.id } })) && !(await prisma.user.findUnique({ where: { username: 'bhiwandi' } }))) {
     await prisma.user.create({
-      data: { name: hub.name, username: 'ahmedabad', role: 'BRANCH', branchId: hub.id, passwordHash: pw, isDefaultPassword: true },
+      data: { name: hub.name, username: 'bhiwandi', role: 'BRANCH', branchId: hub.id, passwordHash: pw, isDefaultPassword: true },
     });
-    testLogins.push('Branch : ahmedabad');
+    testLogins.push('Branch : bhiwandi');
   }
   if (!(await prisma.user.findUnique({ where: { username: 'demotraders' } }))) {
     await prisma.user.create({

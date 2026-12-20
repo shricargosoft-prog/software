@@ -11,7 +11,7 @@ const LOADER_SKIP = "try{if(sessionStorage.getItem('sx-loaded'))document.documen
 
 const SERVICES = [
   { title: 'Surface Cargo', text: 'Heavy and bulk consignments by road, booked by weight with clear state-wise rates.' },
-  { title: 'Express Parcel', text: 'Small parcels and documents moved on priority from our Ahmedabad hub.' },
+  { title: 'Express Parcel', text: 'Small parcels and documents moved on priority from our Bhiwandi hub.' },
   { title: 'Part Load (PTL)', text: 'Share the truck, pay for your load. Chargeable weight is calculated fairly — actual or volumetric.' },
   { title: 'Door Pickup & Delivery', text: 'We collect from your shop or godown and deliver to the receiver’s door.' },
   { title: 'Business Accounts', text: 'Book on credit, get one GST invoice a month and your own login to see shipments and bills.' },
@@ -28,7 +28,7 @@ const STEPS = [
 const TAGS = ['Surface cargo', 'Express parcel', 'Part load', 'Door pickup', 'Business accounts', 'Cash booking', 'To Pay', 'GST invoices', 'Live tracking', 'Proof of delivery'];
 
 const BRANCHES = [
-  { city: 'Ahmedabad', tag: 'Main hub', address: COMPANY.address, phone: COMPANY.phone },
+  { city: 'Bhiwandi, Mumbai', tag: 'Main hub', address: COMPANY.address, phone: COMPANY.phone },
   { city: 'Branch name', tag: 'Branch', address: 'Lorem ipsum dolor sit amet, City, State', phone: COMPANY.phone },
   { city: 'Branch name', tag: 'Branch', address: 'Lorem ipsum dolor sit amet, City, State', phone: COMPANY.phone },
 ];
@@ -85,7 +85,7 @@ export default function HomePage() {
           <p className="sx-label">(About us)</p>
           <RevealText
             className="sx-statement-text"
-            text={`We move parcels for shops, traders and businesses from our *Ahmedabad hub to cities across *India — booked in minutes, *tracked at every step and delivered with proof.`}
+            text={`We move parcels for shops, traders and businesses from our *Bhiwandi hub to cities across *India — booked in minutes, *tracked at every step and delivered with proof.`}
           />
           <div className="sx-statement-foot">
             <p>{COMPANY.name} handles everything from a single document to a full part load. Walk-in customers pay at the counter; businesses get a monthly GST bill and their own login.</p>

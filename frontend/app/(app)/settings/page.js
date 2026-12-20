@@ -202,7 +202,7 @@ export default function SettingsPage() {
           <span className="field-help">EDD in the MIS report = booking date + these days.</span>
         </section>
 
-        <Preview form={form} branchState={bookingBranch?.state || 'Gujarat'} />
+        <Preview form={form} branchState={bookingBranch?.state || 'Maharashtra'} />
 
         {msg && <div className={`alert ${msg.type}`} role="status">{msg.text}</div>}
         <div className="actions sticky-actions">

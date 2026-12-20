@@ -8,7 +8,7 @@ export const DEFAULT_SETTINGS = {
   volumetricDivisor: 27000,
   volumetricMultiplier: 6,
   gstRate: 18,
-  branchState: 'Gujarat',
+  branchState: 'Maharashtra',
   weightRoundStep: 0.5, // chargeable weight is rounded UP to this step (0 = no rounding)
   fuelPercent: 10, // fuel charge = freight × this %
   freightRate: null, // ₹ per kg, same for every destination; null = not set yet

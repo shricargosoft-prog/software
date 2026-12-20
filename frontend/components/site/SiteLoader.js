@@ -44,7 +44,7 @@ export default function SiteLoader() {
         <span className="sx-loader-name">Shree Express<b>Cargo</b></span>
       </div>
       <div className="sx-loader-foot">
-        <span>Ahmedabad · All India</span>
+        <span>Bhiwandi · All India</span>
         <span className="sx-loader-count">{String(count).padStart(3, '0')}</span>
       </div>
       <div className="sx-loader-bar"><i style={{ transform: `scaleX(${count / 100})` }} /></div>

@@ -148,7 +148,7 @@ model TrackingEvent {
   bookingId   Int            @map("booking_id")
   booking     Booking        @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   status      TrackingStatus
-  location    String // e.g. "Ahmedabad, Gujarat" (branch in later phases)
+  location    String // e.g. "Bhiwandi, Maharashtra"
   note        String? // public note, e.g. failed-delivery reason
   createdById Int?           @map("created_by_id")
   createdAt   DateTime       @default(now()) @map("created_at")
@@ -219,11 +219,11 @@ enum Role {
   PARTY // one login per client (account holder), read-only own data
 }
 
-// Company branches. The main hub (Ahmedabad) is created by the seed.
+// Company branches. The main hub (Bhiwandi) is created by the seed.
 model Branch {
   id        Int      @id @default(autoincrement())
-  name      String // e.g. "Ahmedabad Hub"
-  code      String   @unique // short code, e.g. "AHD"
+  name      String // e.g. "Bhiwandi Hub"
+  code      String   @unique // short code, e.g. "BWD"
   city      String
   state     String
   address   String?
