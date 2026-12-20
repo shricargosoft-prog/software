@@ -19,4 +19,5 @@ export const BILL_FROM = {
   phone: '',
   email: '',
   gstin: '',
+  sac: '996511', // GST service code, fixed on every bill
 };

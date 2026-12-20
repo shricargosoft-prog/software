@@ -58,8 +58,9 @@
 .b-endrow { display: flex; justify-content: space-between; align-items: flex-start; gap: 28px; }
 .b-words { font-weight: 700; max-width: 340px; }
 .b-words .b-label { font-weight: 400; }
-.b-bank { margin-top: 12px; max-width: 340px; }
-.b-bank:first-child { margin-top: 0; }
+.b-sac { margin-top: 12px; }
+.b-sac:first-child { margin-top: 0; }
+.b-bank { margin-top: 6px; max-width: 340px; }
 .b-sign { display: flex; justify-content: space-between; gap: 40px; margin-top: 26px; }
 .b-sign > div { flex: 0 1 300px; display: flex; flex-direction: column; justify-content: space-between; gap: 56px; }
 .b-sign > div:last-child { text-align: right; }
