@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { RoleGate, useAuth } from '@/components/AuthProvider';
 import Icon from '@/components/Icon';
 import { StatusChip } from '@/components/ReportBits';
-import { apiSWR, formatDate, formatNumber } from '@/lib/api';
+import { apiSWR, downloadFile, formatDate, formatNumber } from '@/lib/api';
 import { misOptions } from '@/lib/parties';
 
 export default function MisReportPage() {
@@ -63,13 +63,7 @@ export default function MisReportPage() {
     setError('');
     try {
       const name = party ? `&name=${encodeURIComponent(party.name)}` : '';
-      const res = await fetch(`/api/mis/excel?${filter}${name}`);
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Could not make the Excel file. Please try again.');
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(await res.blob());
-      a.download = /filename="?([^";]+)/.exec(res.headers.get('content-disposition') || '')?.[1] || 'MIS-Report.xlsx';
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      await downloadFile(`/api/mis/excel?${filter}${name}`, 'MIS-Report.xlsx');
     } catch (e) {
       setError(e.message);
     } finally {

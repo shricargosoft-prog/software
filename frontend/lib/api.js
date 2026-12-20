@@ -142,3 +142,14 @@ export function downloadCSV(filename, header, rows) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+
+// Saves a file made by the server (Excel), with the name the server gives it
+export async function downloadFile(url, fallbackName) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Could not make the Excel file. Please try again.');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(await res.blob());
+  a.download = /filename="?([^";]+)/.exec(res.headers.get('content-disposition') || '')?.[1] || fallbackName;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}

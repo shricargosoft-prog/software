@@ -12,6 +12,7 @@ import { reportsRouter } from './modules/reports/reports.routes.js';
 import { operationsRouter } from './modules/operations/operations.routes.js';
 import { misRouter } from './modules/mis/mis.routes.js';
 import { acbRouter } from './modules/acb/acb.routes.js';
+import { gstr1Router } from './modules/gstr1/gstr1.routes.js';
 import { expensesRouter } from './modules/expenses/expenses.routes.js';
 
 export const app = express();
@@ -71,6 +72,7 @@ app.use('/api/reports', requireRole('ADMIN', 'BRANCH'), reportsRouter); // branc
 app.use('/api/expenses', requireRole('ADMIN', 'BRANCH'), expensesRouter);
 app.use('/api/mis', requireRole('ADMIN', 'BRANCH'), misRouter); // branch: own branch only
 app.use('/api/acb', requireRole('ADMIN', 'BRANCH'), acbRouter); // client bills; branch: own clients only
+app.use('/api/gstr1', requireRole('ADMIN', 'BRANCH'), gstr1Router); // GST return register; branch: own branch only
 app.use('/api/operations', requireRole('ADMIN', 'BRANCH'), operationsRouter); // outward, inward, DRS, POD
 // Future modules plug in here
 
