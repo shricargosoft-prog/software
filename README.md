@@ -17,7 +17,7 @@ Built so far:
 - **Logins** (admin): one admin; create a Branch login (one per branch) or a Client login (creates the client too); set password, log out from all devices, block/unblock
 - **Settings** (admin): GST rate, fuel %, freight rate (₹/kg), volumetric formula, weight rounding, with a live example
 - **Cash Booking** (admin + branch): form (automatic freight + fuel, multiple e-way bills) → save → printable docket
-- **Layout**: full-height left sidebar menu (slides in from ☰ on phones), works on desktop, tablet and mobile
+- **Layout**: top bar with dropdown menus (☰ opens the same menu on phones), works on desktop, tablet and mobile
 - **Dashboard** (admin: all branches or one; branch: own): profit / loss for the month, revenue (before GST), expenses, bookings, parcels, clients; Profit & loss line chart (day by day, month running total, last 12 months; hover or ←/→ keys; "Show as table"); revenue by branch; Cash / To Pay / Account split; top clients; client list with branch tabs; latest bookings
 - **Account Booking** (admin + branch): same as Cash Booking + searchable client at the top, Handling and ODA charges, no To Pay (goes on the client's monthly bill)
 - **Clients** (admin: all; branch: own): branch tabs (All / Ahmedabad / …), search, month figures, add / edit / deactivate; click a client → full month history: every docket, charges breakdown, monthly bill for 12 months, where it sent parcels, Excel export, print

@@ -1,4 +1,4 @@
-// Small line icons (24×24, stroke = currentColor) for the sidebar and pages.
+// Small line icons (24×24, stroke = currentColor) for the top menu and pages.
 const PATHS = {
   dashboard: 'M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z',
   cash: 'M3 7h18v10H3zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM6 12h.01M18 12h.01',
@@ -19,6 +19,7 @@ const PATHS = {
   left: 'M15 18l-6-6 6-6',
   right: 'M9 18l6-6-6-6',
   download: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3',
+  chevron: 'M6 9l6 6 6-6',
   up: 'M7 17 17 7M8 7h9v9',
   down: 'M7 7l10 10M17 8v9H8',
   trash: 'M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15M10 11v6M14 11v6',

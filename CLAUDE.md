@@ -19,6 +19,7 @@ Hosting later: Hostinger KVM 2 VPS (PM2, nginx, HTTPS). Live demo now on Vercel 
 - Admin-changeable values live in the `settings` table, never hard-coded.
 - Money words: Revenue = `total_charge` (before GST); Profit = revenue − `expenses`; cancelled bookings never counted. Reports SQL lives in `backend/src/modules/reports/reports.service.js`; branch scope via `scopeBranchId()` in `backend/src/lib/period.js` (branch login = own branch only).
 - Public website look: styles in `frontend/app/(public)/site.css`, all scoped under `.sx` (never touches the logged-in app). Palette: orange `#ff3401`, ink `#121213`, off-white `#f1efed`; font Zalando Sans (as on designbybrandin.com) via `next/font`. Hero: Blender loop video tinted orange (grayscale + multiply; paused for reduced motion/off-screen), centred heavy name, Track box in the bottom row. Small text on orange is always ink (white only for very large type). First-visit loader once per session (`sx-loaded`); header has Track popover + Login; hero has the Track box.
+- Logged-in menu: top bar with dropdowns (`frontend/components/TopNav.js`, styles `.appbar`/`.appnav`), no left sidebar; a new page goes into its `NAV` list there.
 - Charts: hand-made SVG in `frontend/components/charts/` (colours `--series-1..3` validated for colour-blind safety); every chart has a legend, tooltip and a table view.
 - Forms must work with keyboard + barcode/QR scanner gun (types value + Enter). Enter = next field; Ctrl/Cmd+S = save.
 - Roles: `ADMIN` (one), `BRANCH` (`users.branchId`, one per branch), `PARTY` (`users.partyId`; UI calls it "Client"). `/login` chooser → `/login/admin|branch|client`; the API rejects a login on the wrong type (`loginAs`). Bookings get `branchId` from `bookingBranchFor(user)` (branch → own, admin → hub); GST compares the destination with that branch's state. Branch users may only read their own branch's data.
@@ -70,7 +71,7 @@ Outward Manifest (scan dockets out to another branch/hub; print/export) · Inwar
 Monthly GST invoice per party (account bookings + extra charges), printable PDF · **Generate Bill** (till date, one click) · payment entry, outstanding per party · **CA Export** (invoices + GST summary to Excel/CSV) · printable cash receipts.
 
 ### 11. Dashboards (real-time via WebSockets)
-Admin: today/month bookings, parcels, revenue, profit, cash vs account; daily/monthly trend charts; branch-wise and party-wise; drill into branch → parties/bookings/deliveries and party → shipments/tracking/bills/outstanding; alerts for pending deliveries, failed attempts, missing POD. Branch: same, own data. Party (own sidebar): My Shipments (live tracking), month parcels/amount, charts, monthly bill, total till date, outstanding, Generate Bill, download invoices.
+Admin: today/month bookings, parcels, revenue, profit, cash vs account; daily/monthly trend charts; branch-wise and party-wise; drill into branch → parties/bookings/deliveries and party → shipments/tracking/bills/outstanding; alerts for pending deliveries, failed attempts, missing POD. Branch: same, own data. Party (own menu): My Shipments (live tracking), month parcels/amount, charts, monthly bill, total till date, outstanding, Generate Bill, download invoices.
 
 ### 12. Automatic emails (no WhatsApp)
 Invoice email to parties, POD email on delivery, daily summary to admin (Hostinger SMTP; terminal in local).
