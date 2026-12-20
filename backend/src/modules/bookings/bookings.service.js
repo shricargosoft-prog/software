@@ -46,16 +46,24 @@ async function createBooking(data, user, bookingType, party = null) {
   const settings = { ...(await getSettings()), branchState: branch.state, gstType: party?.gstType ?? null };
   // Account booking: the client's own rate for this destination and its fixed charges; none = general ones
   const terms = party ? applyClientTerms(data, settings, { rates: await ratesOf(party.id), charges: chargesOf(party) }) : { input: data, settings };
+  // The form asks the rate only while there is none; if it was set meanwhile, never save another amount than the one on the screen
+  const justSet = () => new BookingFieldError({ customRate: `The rate for ${data.destCity} was just set by someone else. Please check the new total and save again.` });
+  if (terms.ownRate && data.customRate !== null && data.customRate !== terms.ownRate.rate) throw justSet();
   const calc = calculateBooking(terms.input, terms.settings);
   if (calc.ratePerKg === null) {
     throw new BookingFieldError({
-      customRate: bookingType === 'CASH' ? 'Enter the rate (₹ per kg)' : `No rate for ${data.destCity} for this client. The admin can add it in Clients & money → Rates.`,
+      customRate: bookingType === 'CASH' ? 'Enter the rate (₹ per kg)' : `This client has no rate for ${data.destCity} yet. Enter the rate (₹ per kg).`,
     });
   }
 
+  // First booking to this destination: the typed rate becomes the client's rate (saved together with the booking)
+  const newRate = party && !terms.ownRate && terms.input.customRate !== null
+    ? [prisma.clientRate.create({ data: { partyId: party.id, state: data.destState, city: data.destCity.replace(/\s+/g, ' '), ratePerKg: calc.ratePerKg } })]
+    : [];
+
   const bookingDate = new Date(`${data.bookingDate}T00:00:00Z`);
   try {
-    return await prisma.booking.create({
+    const saved = await prisma.$transaction([...newRate, prisma.booking.create({
       data: {
         bookingType,
         partyId: party?.id ?? null,
@@ -110,9 +118,11 @@ async function createBooking(data, user, bookingType, party = null) {
         },
       },
       include: { dimensions: true, ewayBills: true, party: { select: { id: true, name: true } } },
-    });
+    })]);
+    return saved.at(-1);
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      if (err.meta?.modelName === 'ClientRate') throw justSet();
       throw new DuplicateDocketError(`Docket ${data.docketNumber} already exists`);
     }
     throw err;

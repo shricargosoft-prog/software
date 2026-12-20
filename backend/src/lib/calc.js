@@ -56,11 +56,12 @@ export function findClientRate(rates, state, city) {
 
 // Account booking: puts the client's own rate and fixed charges over the general ones.
 // charges: { fuelPercent, fuelAmount, docketCharge }, the same for every destination; null = not fixed
+// A typed rate (customRate) counts only while the client has no rate for the destination (then it is saved as its rate).
 export function applyClientTerms(input, settings, { rates = [], charges = {} } = {}) {
   const ownRate = findClientRate(rates, input.destState, input.destCity);
   return {
     ownRate,
-    input: { ...input, customRate: null, customFuel: charges.fuelAmount ?? null, docketCharge: charges.docketCharge ?? input.docketCharge },
+    input: { ...input, customRate: ownRate ? null : input.customRate, customFuel: charges.fuelAmount ?? null, docketCharge: charges.docketCharge ?? input.docketCharge },
     settings: { ...settings, freightRate: ownRate ? ownRate.rate : settings.freightRate, fuelPercent: charges.fuelPercent ?? settings.fuelPercent },
   };
 }

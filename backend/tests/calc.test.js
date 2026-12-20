@@ -95,9 +95,9 @@ test('cash booking: typed rate and fuel replace the automatic ones', () => {
   assert.equal(calculateBooking({ actualWeight: 10, customRate: 30 }, { ...settings, freightRate: null }).freightCharge, 300);
 });
 
-test('account booking keeps the automatic rate and fuel, wrong typed values are refused', () => {
+test('account booking keeps the automatic fuel, wrong typed values are refused', () => {
   const { data } = validateAccountBooking({ customRate: 1, customFuel: 1 });
-  assert.deepEqual([data.customRate, data.customFuel], [null, null]);
+  assert.deepEqual([data.customRate, data.customFuel], [1, null]); // the rate: see rates.test.js
   const { errors } = validateCashBooking({ customRate: -5, customFuel: 'abc' });
   assert.ok(errors.customRate && errors.customFuel);
 });

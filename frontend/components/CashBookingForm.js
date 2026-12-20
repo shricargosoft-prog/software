@@ -28,7 +28,7 @@ const emptyForm = (keep = {}) => ({
   totalBoxes: '',
   actualWeight: '',
   dimensions: [emptyDim()],
-  customRate: null, // cash booking: null = automatic (Settings), otherwise what was typed
+  customRate: null, // null = automatic, otherwise what was typed (account booking: only for a destination without a client rate)
   customFuel: null,
   docketCharge: '',
   ewayBills: [],
@@ -99,6 +99,7 @@ export default function CashBookingForm({ mode = 'cash' }) {
   const [docketCheck, setDocketCheck] = useState({ value: '', status: 'idle' });
   const [message, setMessage] = useState(null);
   const [lastSaved, setLastSaved] = useState(null);
+  const [rateSaved, setRateSaved] = useState(''); // note after the first booking to a new destination
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
 
@@ -126,14 +127,15 @@ export default function CashBookingForm({ mode = 'cash' }) {
       .catch((err) => setMessage({ type: 'error', text: `Could not load clients (${err.message})` }));
   }, [isAccount, user.role]);
 
+  const loadTerms = () =>
+    api('/rates')
+      .then((r) => setTerms(Object.fromEntries(r.clients.map((c) => [c.id, c]))))
+      .catch((err) => setMessage({ type: 'error', text: `Could not load the client rates (${err.message})` }));
+
   useEffect(() => {
     (isAccount ? partyRef : docketRef).current?.focus();
     const load = () => {
-      if (isAccount) {
-        api('/rates')
-          .then((r) => setTerms(Object.fromEntries(r.clients.map((c) => [c.id, c]))))
-          .catch((err) => setMessage({ type: 'error', text: `Could not load the client rates (${err.message})` }));
-      }
+      if (isAccount) loadTerms();
       api('/settings')
         .then((s) => {
           setSettings(s);
@@ -159,10 +161,15 @@ export default function CashBookingForm({ mode = 'cash' }) {
     return { calc: calculateBooking(t.input, { ...t.settings, branchState, gstType }), ownRate: t.ownRate };
   }, [isAccount, clientTerms, form, settings, branchState, gstType]);
   const readyForRate = Boolean(form.partyId && form.destState && form.destCity);
+  // First booking of this client to this destination: the rate is typed here once and saved for it
+  const askRate = Boolean(isAccount && readyForRate && clientTerms && !ownRate);
   const cities = useMemo(() => citiesOf(form.destState), [form.destState]);
 
+  // A typed account rate belongs to one client and destination, so it is forgotten when they change
+  const noTypedRate = isAccount ? { customRate: null } : {};
+
   function update(field, value) {
-    setForm((f) => ({ ...f, [field]: value }));
+    setForm((f) => ({ ...f, ...(field === 'destCity' ? noTypedRate : {}), [field]: value }));
     if (errors[field]) setErrors(({ [field]: _removed, ...rest }) => rest);
   }
 
@@ -242,10 +249,11 @@ export default function CashBookingForm({ mode = 'cash' }) {
     if (savingRef.current) return;
     const errs = validate(form, isAccount);
     if (calc.ratePerKg === null && (!isAccount || readyForRate)) {
-      setMessage({ type: 'error', text: isAccount ? `No rate for ${form.destCity} for this client. ${user.role === 'ADMIN' ? 'Add it' : 'Ask the admin to add it'} in Clients & money → Rates.` : 'Enter the rate (₹ per kg) in Charges.' });
-      if (!isAccount) document.getElementById('f-customRate')?.focus();
+      setMessage({ type: 'error', text: isAccount ? `This client has no rate for ${form.destCity} yet. Enter the rate (₹ per kg) in Charges.` : 'Enter the rate (₹ per kg) in Charges.' });
+      document.getElementById('f-customRate')?.focus();
       return;
     }
+    if (askRate && form.customRate && !(Number(form.customRate) >= 0.01)) errs.customRate = 'Enter the rate in ₹ per kg, more than 0';
     // An e-way bill typed but not yet added is included automatically
     let ewayBills = form.ewayBills;
     if (form.ewayInput.trim()) {
@@ -269,11 +277,18 @@ export default function CashBookingForm({ mode = 'cash' }) {
         delete payload.handlingCharge;
         delete payload.odaCharge;
       } else {
-        delete payload.customRate;
+        if (!askRate) delete payload.customRate;
         delete payload.customFuel;
       }
       const { booking } = await api(`/bookings/${mode}`, { method: 'POST', body: JSON.stringify(payload) });
       setLastSaved(booking);
+      setRateSaved('');
+      if (payload.customRate && isAccount) {
+        // From now on this destination has a fixed rate (locked on the form)
+        const rate = Number(booking.ratePerKg);
+        setTerms((t) => ({ ...t, [form.partyId]: { ...t[form.partyId], rates: [...t[form.partyId].rates, { id: `new-${booking.id}`, state: booking.destState, city: booking.destCity, rate }] } }));
+        setRateSaved(`Rate for ${booking.destCity} is now fixed for this client: ${formatINR(rate)} per kg.`);
+      }
       // Account booking: keep the same client for the next docket
       setForm(isAccount ? emptyForm({ partyId: form.partyId, partyLabel: form.partyLabel, senderName: form.senderName }) : emptyForm());
       setErrors({});
@@ -283,6 +298,7 @@ export default function CashBookingForm({ mode = 'cash' }) {
     } catch (err) {
       setErrors(err.fields || {});
       setMessage({ type: 'error', text: err.message });
+      if (isAccount && err.fields?.customRate) loadTerms();
       if (err.status === 409) {
         setDocketCheck({ value: form.docketNumber.trim(), status: 'exists' });
         docketRef.current?.focus();
@@ -354,6 +370,7 @@ export default function CashBookingForm({ mode = 'cash' }) {
               <span className="badge paid">PAID (CASH)</span>
             )}{' '}
             <a href={`/bookings/${lastSaved.id}/print`} target="_blank" rel="noreferrer">Print docket</a>
+            {rateSaved && <div>{rateSaved}</div>}
           </div>
         )}
         {message && <div className={`alert ${message.type}`} role="alert">{message.text}</div>}
@@ -376,6 +393,7 @@ export default function CashBookingForm({ mode = 'cash' }) {
                   const p = parties.find((x) => x.label === label);
                   setForm((f) => ({
                     ...f,
+                    ...noTypedRate,
                     partyId: p?.id || '',
                     partyLabel: label,
                     // Sender = the client, unless something else was typed
@@ -442,7 +460,7 @@ export default function CashBookingForm({ mode = 'cash' }) {
                 invalid={!!errors.destState}
                 placeholder="Type to search state"
                 onChange={(v) => {
-                  setForm((f) => ({ ...f, destState: v, destCity: f.destState === v ? f.destCity : '' }));
+                  setForm((f) => ({ ...f, ...noTypedRate, destState: v, destCity: f.destState === v ? f.destCity : '' }));
                   setErrors(({ destState: _a, destCity: _b, ...rest }) => rest);
                 }}
                 onCommit={() => focusNext(stateRef.current)}
@@ -584,10 +602,10 @@ export default function CashBookingForm({ mode = 'cash' }) {
         {/* ---------- Charges ---------- */}
         <section className="card">
           <h2>Charges</h2>
-          {isAccount && readyForRate && !ownRate && (
+          {askRate && (
             <div className="alert warn">
-              This client has no rate for {form.destCity}{calc.ratePerKg === null ? ', so it cannot be booked yet' : `, so the general rate (${formatINR(calc.ratePerKg)}) is used`}.{' '}
-              {user.role === 'ADMIN' ? <a href={`/rates?party=${form.partyId}`} target="_blank" rel="noreferrer">Set the rate</a> : 'Ask the admin to set it in Rates.'}
+              This client has no rate for {form.destCity} yet. Type it below once: it is saved for this client and fixed from the next booking.
+              {settings.freightRate !== null && ` Left empty, the general rate (${formatINR(settings.freightRate)}) is used and nothing is saved.`}
             </div>
           )}
           {!isAccount && calc.ratePerKg === null && (
@@ -598,13 +616,20 @@ export default function CashBookingForm({ mode = 'cash' }) {
           )}
           <div className="charge-calc">
             <div>
-              {isAccount ? (
+              {askRate ? (
                 <>
-                  <span>Rate</span>
-                  <b>{calc.ratePerKg === null || !readyForRate ? '—' : `${formatINR(calc.ratePerKg)} / kg`}</b>
+                  <label htmlFor="f-customRate"><span>Rate for {form.destCity} (₹ per kg) ✎</span></label>
+                  <input id="f-customRate" data-nav type="number" min="0.01" step="any" inputMode="decimal" onWheel={noWheel} className={cls('customRate')} value={form.customRate ?? ''} placeholder={settings.freightRate === null ? 'e.g. 12' : String(settings.freightRate)} onChange={(e) => update('customRate', e.target.value || null)} />
+                  {err('customRate')}
+                  <small>only this first time</small>
+                </>
+              ) : isAccount ? (
+                <>
+                  <span>Rate{ownRate && readyForRate && ' 🔒'}</span>
+                  <b>{!ownRate || !readyForRate ? '—' : `${formatINR(calc.ratePerKg)} / kg`}</b>
                   <small>
                     {!readyForRate ? 'select client and destination'
-                      : !ownRate ? (calc.ratePerKg === null ? 'not set' : 'general rate from Settings')
+                      : !ownRate ? 'loading the client rates…'
                         : ownRate.city ? `this client, ${ownRate.city}` : ownRate.state ? `this client, all of ${ownRate.state}` : 'this client, other destinations'}
                   </small>
                 </>

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { applyClientTerms, calculateBooking, findClientRate } from '../src/lib/calc.js';
+import { validateAccountBooking } from '../src/modules/bookings/bookings.validation.js';
 import { validateCharges, validateRate } from '../src/modules/rates/rates.service.js';
 
 const rates = [
@@ -52,4 +53,18 @@ test('fixed charges: empty = not fixed, wrong numbers refused', () => {
   assert.ok(validateCharges({ fuel: 250 }).fields.fuel); // 250 %
   assert.ok(validateCharges({ docketCharge: -1 }).fields.docketCharge);
   assert.ok(validateCharges({ docketCharge: 'abc' }).fields.docketCharge);
+});
+
+test('account booking: a typed rate counts only while the client has none for the destination', () => {
+  const rate = (o, list) => {
+    const t = applyClientTerms({ actualWeight: 1, customRate: 7, ...o }, { freightRate: 20, fuelPercent: 10 }, { rates: list });
+    return calculateBooking(t.input, t.settings).ratePerKg;
+  };
+  assert.equal(rate({ destState: 'Maharashtra', destCity: 'Pune' }, rates), 9.5);
+  assert.equal(rate({ destState: 'Kerala', destCity: 'Kochi' }, []), 7);
+  assert.equal(rate({ destState: 'Kerala', destCity: 'Kochi', customRate: null }, []), 20);
+  const check = (customRate) => validateAccountBooking({ partyId: 1, customRate }).errors.customRate;
+  assert.equal(check(12), undefined);
+  assert.equal(check(''), undefined);
+  for (const bad of [0, -1, 'abc', 0.001, 100001]) assert.ok(check(bad), String(bad));
 });

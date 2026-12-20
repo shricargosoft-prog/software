@@ -278,7 +278,7 @@ function ClientRates({ client, clients, isAdmin, generalRate, generalFuel, onRat
         {!client.rates.length && <p className="muted">No rate yet.</p>}
         <p className="muted small rate-note">
           Account Booking takes the city rate first, then the whole-state rate, then &quot;{OTHER}&quot;.
-          {!hasOther && (generalRate === null ? ' A destination without any rate cannot be booked.' : ` A destination without any rate uses the general rate from Settings (${formatINR(generalRate)}).`)}
+          {!hasOther && (generalRate === null ? ' For a destination without any rate, Account Booking asks the rate once and adds it here.' : ` For a destination without any rate, Account Booking asks the rate once and adds it here; left empty, the general rate (${formatINR(generalRate)}) is used.`)}
           {' '}A changed rate is for new bookings; saved bookings keep their rate.
         </p>
       </section>

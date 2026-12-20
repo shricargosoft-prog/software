@@ -117,12 +117,13 @@ export function validateCashBooking(body = {}) {
 
 // Account booking = cash booking fields + client + handling / ODA charges.
 // No "To Pay": the amount goes to the client's monthly bill.
-// Rate and fuel stay automatic here, whatever the browser sends.
+// Fuel stays automatic here, whatever the browser sends; a typed rate counts only for a destination without a client rate.
 export function validateAccountBooking(body = {}) {
-  const { errors, data } = validateCashBooking({ ...body, customRate: null, customFuel: null });
+  const { errors, data } = validateCashBooking({ ...body, customFuel: null });
   const partyId = Number(body.partyId);
   if (!Number.isInteger(partyId) || partyId < 1) errors.partyId = 'Select a client';
   data.partyId = partyId;
+  if (data.customRate !== null && !errors.customRate && !(data.customRate >= 0.01)) errors.customRate = 'Enter the rate in ₹ per kg, more than 0';
   for (const k of ['handlingCharge', 'odaCharge']) {
     const n = optionalNumber(body[k]);
     if (n.error) errors[k] = n.error;
