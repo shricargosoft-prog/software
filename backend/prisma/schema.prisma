@@ -266,8 +266,24 @@ model Party {
 
   login    User?
   bookings Booking[]
+  rates    ClientRate[]
 
   @@map("parties")
+}
+
+// Freight rate of a client for a destination (Account Booking).
+// Empty city = whole state; empty state + city = all other destinations.
+model ClientRate {
+  id        Int      @id @default(autoincrement())
+  partyId   Int      @map("party_id")
+  party     Party    @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  state     String   @default("")
+  city      String   @default("")
+  ratePerKg Decimal  @map("rate_per_kg") @db.Decimal(10, 2)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([partyId, state, city])
+  @@map("client_rates")
 }
 
 model User {

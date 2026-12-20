@@ -1,7 +1,8 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../db.js';
-import { calculateBooking } from '../../lib/calc.js';
+import { calculateBooking, findClientRate } from '../../lib/calc.js';
 import { expectedDelivery } from '../mis/edd.js';
+import { ratesOf } from '../rates/rates.service.js';
 import { getSettings } from '../settings/settings.service.js';
 import { bookingBranchFor } from '../branches/branches.service.js';
 
@@ -43,10 +44,13 @@ async function createBooking(data, user, bookingType, party = null) {
   if (!branch) throw new BookingFieldError({ branch: 'Your login is not linked to a branch' });
   // GST: the type ticked on the client; none = same state as the booking branch -> CGST + SGST, otherwise IGST
   const settings = { ...(await getSettings()), branchState: branch.state, gstType: party?.gstType ?? null };
+  // Account booking: the client's own rate for this destination; none = general rate from Settings
+  const own = party && findClientRate(await ratesOf(party.id), data.destState, data.destCity);
+  if (own) settings.freightRate = own.rate;
   const calc = calculateBooking(data, settings);
   if (calc.ratePerKg === null) {
     throw new BookingFieldError({
-      customRate: bookingType === 'CASH' ? 'Enter the rate (₹ per kg)' : 'Freight rate (₹ per kg) is not set yet. Ask the admin to set it in Settings.',
+      customRate: bookingType === 'CASH' ? 'Enter the rate (₹ per kg)' : `No rate for ${data.destCity} for this client. The admin can add it in Clients & money → Rates.`,
     });
   }
 

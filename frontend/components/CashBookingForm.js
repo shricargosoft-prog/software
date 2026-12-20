@@ -6,7 +6,7 @@ import Combobox from './Combobox';
 import { useAuth } from './AuthProvider';
 import { partyLabels } from '@/lib/parties';
 import { STATES, citiesOf } from '@/lib/india-locations';
-import { DEFAULT_SETTINGS, boxVolumetricWeight, calculateBooking, isFilledDimension, round2, toNum } from '@/lib/calc';
+import { DEFAULT_SETTINGS, boxVolumetricWeight, calculateBooking, findClientRate, isFilledDimension, round2, toNum } from '@/lib/calc';
 import { api, formatINR, formatKg, todayLocal } from '@/lib/api';
 
 let keySeq = 0;
@@ -92,6 +92,7 @@ export default function CashBookingForm({ mode = 'cash' }) {
   const { user, bookingBranch } = useAuth();
   const [form, setForm] = useState(emptyForm);
   const [parties, setParties] = useState([]);
+  const [rates, setRates] = useState({}); // account booking: client id -> its rates (Rates page)
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [settingsError, setSettingsError] = useState('');
   const [errors, setErrors] = useState({});
@@ -127,15 +128,21 @@ export default function CashBookingForm({ mode = 'cash' }) {
 
   useEffect(() => {
     (isAccount ? partyRef : docketRef).current?.focus();
-    const load = () =>
+    const load = () => {
+      if (isAccount) {
+        api('/rates')
+          .then((r) => setRates(Object.fromEntries(r.clients.map((c) => [c.id, c.rates]))))
+          .catch((err) => setMessage({ type: 'error', text: `Could not load the client rates (${err.message})` }));
+      }
       api('/settings')
         .then((s) => {
           setSettings(s);
           setSettingsError('');
         })
         .catch((err) => setSettingsError(`Could not load settings (${err.message}). Using default values.`));
+    };
     load();
-    // Pick up settings changed by the admin when this tab becomes active again
+    // Pick up settings and rates changed by the admin when this tab becomes active again
     const onVisible = () => document.visibilityState === 'visible' && load();
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
@@ -144,7 +151,11 @@ export default function CashBookingForm({ mode = 'cash' }) {
   // GST: the type ticked on the client; otherwise the destination is compared with the booking branch's state
   const branchState = bookingBranch?.state || settings.branchState;
   const gstType = (isAccount && parties.find((p) => p.id === form.partyId)?.gstType) || null;
-  const calc = useMemo(() => calculateBooking(form, { ...settings, branchState, gstType }), [form, settings, branchState, gstType]);
+  // Freight rate: the client's own rate for this destination; none = general rate from Settings
+  const ownRate = useMemo(() => (isAccount && form.partyId ? findClientRate(rates[form.partyId] || [], form.destState, form.destCity) : null), [isAccount, rates, form.partyId, form.destState, form.destCity]);
+  const freightRate = ownRate ? ownRate.rate : settings.freightRate;
+  const calc = useMemo(() => calculateBooking(form, { ...settings, freightRate, branchState, gstType }), [form, settings, freightRate, branchState, gstType]);
+  const readyForRate = Boolean(form.partyId && form.destState && form.destCity);
   const cities = useMemo(() => citiesOf(form.destState), [form.destState]);
 
   function update(field, value) {
@@ -227,8 +238,8 @@ export default function CashBookingForm({ mode = 'cash' }) {
   async function save() {
     if (savingRef.current) return;
     const errs = validate(form, isAccount);
-    if (calc.ratePerKg === null) {
-      setMessage({ type: 'error', text: isAccount ? 'Freight rate (₹ per kg) is not set yet. Ask the admin to set it in Settings.' : 'Enter the rate (₹ per kg) in Charges.' });
+    if (calc.ratePerKg === null && (!isAccount || readyForRate)) {
+      setMessage({ type: 'error', text: isAccount ? `No rate for ${form.destCity} for this client. ${user.role === 'ADMIN' ? 'Add it' : 'Ask the admin to add it'} in Clients & money → Rates.` : 'Enter the rate (₹ per kg) in Charges.' });
       if (!isAccount) document.getElementById('f-customRate')?.focus();
       return;
     }
@@ -570,9 +581,15 @@ export default function CashBookingForm({ mode = 'cash' }) {
         {/* ---------- Charges ---------- */}
         <section className="card">
           <h2>Charges</h2>
-          {calc.ratePerKg === null && (
+          {isAccount && readyForRate && !ownRate && (
             <div className="alert warn">
-              Freight rate (₹ per kg) is not set yet.{isAccount ? '' : ' Type the rate below for this booking.'}{' '}
+              This client has no rate for {form.destCity}{calc.ratePerKg === null ? ', so it cannot be booked yet' : `, so the general rate (${formatINR(calc.ratePerKg)}) is used`}.{' '}
+              {user.role === 'ADMIN' ? <a href={`/rates?party=${form.partyId}`} target="_blank" rel="noreferrer">Set the rate</a> : 'Ask the admin to set it in Rates.'}
+            </div>
+          )}
+          {!isAccount && calc.ratePerKg === null && (
+            <div className="alert warn">
+              Freight rate (₹ per kg) is not set yet. Type the rate below for this booking.{' '}
               {user?.role === 'ADMIN' ? <a href="/settings">Set it in Settings</a> : 'Ask the admin to set it in Settings.'}
             </div>
           )}
@@ -581,8 +598,12 @@ export default function CashBookingForm({ mode = 'cash' }) {
               {isAccount ? (
                 <>
                   <span>Rate</span>
-                  <b>{calc.ratePerKg === null ? '—' : `${formatINR(calc.ratePerKg)} / kg`}</b>
-                  <small>same for all destinations</small>
+                  <b>{calc.ratePerKg === null || !readyForRate ? '—' : `${formatINR(calc.ratePerKg)} / kg`}</b>
+                  <small>
+                    {!readyForRate ? 'select client and destination'
+                      : !ownRate ? (calc.ratePerKg === null ? 'not set' : 'general rate from Settings')
+                        : ownRate.city ? `this client, ${ownRate.city}` : ownRate.state ? `this client, all of ${ownRate.state}` : 'this client, other destinations'}
+                  </small>
                 </>
               ) : (
                 <>

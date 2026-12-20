@@ -35,6 +35,7 @@ const MONEY = {
   icon: 'clients',
   items: [
     ['/clients', 'Clients', 'clients'],
+    ['/rates', 'Rates', 'cash'],
     ['/revenue', 'Revenue', 'revenue'],
     ['/expenses', 'Expenses', 'expenses'],
   ],

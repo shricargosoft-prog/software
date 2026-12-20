@@ -753,3 +753,27 @@ input.changed { border-color: #f79009; background: #fffaeb; }
 @media (max-width: 520px) { .gstr1-stats { grid-template-columns: 1fr 1fr; } .gstr1-stats .stat-value { font-size: 16px; } }
 .gstr1-table .field-error { font-size: 12px; }
 .gstr1-table tfoot td { white-space: nowrap; }
+
+/* Client rates */
+.rate-chip { display: inline-block; margin: 2px 6px 2px 0; padding: 2px 9px; border-radius: 12px; background: #eef4ff; color: #1f3f7a; font-size: 13px; white-space: nowrap; }
+.rates-clients td:last-child { width: 1%; }
+.rates-clients .tool-btn { margin: 0; white-space: nowrap; }
+.rate-add { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; }
+.rate-add .field { flex: 1 1 240px; max-width: 420px; margin: 0; }
+.rate-add .rate-field { flex: 0 1 150px; }
+.rate-add .tool-btn { margin: 0; }
+.rate-copy { margin-top: 16px; }
+.rate-copy summary { cursor: pointer; color: var(--primary); font-size: 14px; }
+.rate-copy .rate-add { margin: 10px 0 6px; }
+.rates-table { max-width: 720px; }
+.rates-table input { width: 110px; text-align: right; padding: 5px 8px; }
+.rate-actions button + button { margin-left: 14px; }
+.rate-note { margin: 12px 0 0; max-width: 720px; }
+@media (max-width: 520px) {
+  .rates-clients thead { display: none; }
+  .rates-clients tr { display: block; padding: 8px 0; border-bottom: 1px solid #eaecf0; }
+  .rates-clients td, .rates-clients td:last-child { display: block; width: auto; padding: 4px 0; border: 0; text-align: left; }
+  .rate-actions button { display: block; margin: 0 0 6px auto; }
+  .rate-actions button + button { margin: 0 0 0 auto; }
+  .rates-table input { width: 84px; }
+}

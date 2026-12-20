@@ -47,6 +47,13 @@ export function sameState(a, b) {
   return String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 }
 
+// Client's rate for a destination: its city, else its whole state, else "all other destinations"; null = none.
+// rates: [{ state, city, rate }], city '' = whole state, state '' too = all other destinations
+export function findClientRate(rates, state, city) {
+  const at = (s, c) => rates.find((r) => sameState(r.state, s) && sameState(r.city, c));
+  return (state && city && at(state, city)) || (state && at(state, '')) || at('', '') || null;
+}
+
 export function calculateBooking(input, settingsIn = DEFAULT_SETTINGS) {
   const settings = { ...DEFAULT_SETTINGS, ...settingsIn };
 

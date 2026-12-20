@@ -94,6 +94,7 @@ export default function ClientHistory({ endpoint, initialMonth, readOnly = false
         <div className="action-row no-print">
           {party.isActive && <Link href={`/account-booking?party=${party.id}`} className="primary-btn auto"><Icon name="account" size={16} /> New booking for this client</Link>}
           <button type="button" className="secondary-btn tool-btn" onClick={() => setEditing((e) => !e)}>{editing ? 'Close edit' : 'Edit details'}</button>
+          <Link href={`/rates?party=${party.id}`} className="secondary-btn tool-btn">Rates</Link>
           <button type="button" className={`secondary-btn tool-btn ${party.isActive ? 'danger-text' : ''}`} onClick={toggleActive}>{party.isActive ? 'Deactivate' : 'Activate'}</button>
           {!party.login && <Link href="/users" className="secondary-btn tool-btn">Create client login</Link>}
         </div>
