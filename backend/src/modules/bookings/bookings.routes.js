@@ -1,7 +1,8 @@
 import { Router } from 'express';
+import { requireRole } from '../auth/session.js';
 import { validateAccountBooking, validateCashBooking } from './bookings.validation.js';
 import { listBookings } from './bookings.list.js';
-import { BookingFieldError, createAccountBooking, createCashBooking, docketExists, getBooking, DuplicateDocketError } from './bookings.service.js';
+import { BookingFieldError, createAccountBooking, createCashBooking, deleteBooking, docketExists, getBooking, DuplicateDocketError } from './bookings.service.js';
 
 export const bookingsRouter = Router();
 
@@ -41,6 +42,15 @@ async function saveBooking(req, res, validate, create) {
     throw err;
   }
 }
+
+// DELETE /api/bookings/:id  ->  admin only, permanent
+bookingsRouter.delete('/:id', requireRole('ADMIN'), async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid id' });
+  if (!(await deleteBooking(id))) return res.status(404).json({ error: 'Booking not found' });
+  console.log(`Booking ${id} deleted by user ${req.user.id}`);
+  res.json({ ok: true });
+});
 
 // GET /api/bookings/:id  ->  one booking with its box dimensions
 bookingsRouter.get('/:id', async (req, res) => {

@@ -615,3 +615,8 @@ input.changed { border-color: #f79009; background: #fffaeb; }
   .page-actions .toolbar-select { flex: 1 1 100%; }
   .card { padding: 14px; }
 }
+
+/* Delete button beside a booking (admin only) */
+.delete-btn { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 5px 10px; border: 1px solid #fecdca; border-radius: 8px; background: #fff; color: var(--danger); font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.delete-btn:hover { background: var(--danger-bg); border-color: var(--danger); }
+.delete-btn:disabled { opacity: .6; cursor: default; }

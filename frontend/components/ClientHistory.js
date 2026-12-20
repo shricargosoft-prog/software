@@ -2,7 +2,9 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { useAuth } from '@/components/AuthProvider';
 import ClientForm from '@/components/ClientForm';
+import DeleteBookingButton from '@/components/DeleteBookingButton';
 import Icon from '@/components/Icon';
 import LineChart from '@/components/charts/LineChart';
 import { BarList } from '@/components/charts/Bars';
@@ -12,6 +14,9 @@ import { api, apiSWR, downloadCSV, formatDate, formatINR, formatINRShort, format
 // One client's month: profile, totals, every docket, 12-month bill history, destinations.
 // endpoint: /parties/:id/history (admin/branch) or /parties/me/history (client login, read-only)
 export default function ClientHistory({ endpoint, initialMonth, readOnly = false }) {
+  const { user } = useAuth();
+  const canDelete = !readOnly && user.role === 'ADMIN';
+  const [deleteError, setDeleteError] = useState('');
   const [month, setMonth] = useState(initialMonth);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -155,6 +160,7 @@ export default function ClientHistory({ endpoint, initialMonth, readOnly = false
             </div>
           )}
         </div>
+        {deleteError && <div className="alert error">{deleteError}</div>}
         {bookings.length === 0 ? (
           <div className="empty-state">
             <Icon name="box" size={28} />
@@ -165,6 +171,7 @@ export default function ClientHistory({ endpoint, initialMonth, readOnly = false
             <table className="data-table">
               <thead>
                 <tr>
+                  {canDelete && <th className="no-print"><span className="sr-only">Delete</span></th>}
                   <th>Docket</th><th>Date</th><th>Receiver</th><th>Destination</th>
                   <th className="num">Boxes</th><th className="num">Chg. wt</th>
                   <th className="num">Before GST</th><th className="num">GST</th><th className="num">Amount</th><th>Status</th>
@@ -173,6 +180,7 @@ export default function ClientHistory({ endpoint, initialMonth, readOnly = false
               <tbody>
                 {bookings.map((b) => (
                   <tr key={b.id} className={b.currentStatus === 'CANCELLED' ? 'inactive' : undefined}>
+                    {canDelete && <td className="no-print"><DeleteBookingButton booking={b} onDeleted={() => { setDeleteError(''); setReload((r) => r + 1); }} onError={setDeleteError} /></td>}
                     <td>
                       {readOnly ? <b>{b.docketNumber}</b> : <a href={`/bookings/${b.id}/print`} target="_blank" rel="noreferrer" className="row-link">{b.docketNumber}</a>}
                       <div className="cell-sub">{b.branch?.code}{b._count.ewayBills ? ` · ${b._count.ewayBills} e-way bill(s)` : ''}</div>
@@ -191,6 +199,7 @@ export default function ClientHistory({ endpoint, initialMonth, readOnly = false
               </tbody>
               <tfoot>
                 <tr>
+                  {canDelete && <td className="no-print" />}
                   <td colSpan={4}>Total ({t.bookings} bookings{bookings.length > t.bookings ? ', cancelled not counted' : ''})</td>
                   <td className="num">{t.parcels}</td>
                   <td className="num">{formatKg(t.weight)}</td>

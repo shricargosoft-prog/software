@@ -113,6 +113,13 @@ async function createBooking(data, user, bookingType, party = null) {
   }
 }
 
+// Removes the booking for good, with its boxes, e-way bills and tracking history (database cascade).
+// Admin only (see the route). Returns false if it is already gone.
+export async function deleteBooking(id) {
+  const { count } = await prisma.booking.deleteMany({ where: { id } });
+  return count > 0;
+}
+
 // Branch logins only see their own branch's bookings
 export async function getBooking(id, user) {
   return prisma.booking.findFirst({

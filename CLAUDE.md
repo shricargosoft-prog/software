@@ -45,6 +45,7 @@ Security: DB sessions + secure httpOnly cookie (admin can log out/block any user
 ### 3. Permissions
 - Admin: everything (branches, parties, bookings, tracking, manifests, POD, billing, rates, settings, users, reports).
 - Branch: own branch only — Cash + Account Booking, own parties, bookings, manifests, POD, tracking. Cannot change settings, rate cards, GST, other branches' data or users. Cannot delete bookings (requests cancel; admin approves).
+- Deleting a booking: admin only, permanent (`DELETE /api/bookings/:id`, `DeleteBookingButton.js` in Booking History and client history).
 - Party: own shipments, bills, reports (read-only).
 
 ### 4. Rates and freight

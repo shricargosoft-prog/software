@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { RoleGate, useAuth } from '@/components/AuthProvider';
+import DeleteBookingButton from '@/components/DeleteBookingButton';
 import Icon from '@/components/Icon';
 import { BranchTabs, MonthPicker, StatusChip, TypeChip } from '@/components/ReportBits';
 import { api, apiSWR, currentMonthLocal, downloadCSV, formatDate, formatINR, formatKg, monthLabel } from '@/lib/api';
@@ -32,6 +33,7 @@ function BookingHistory() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [exporting, setExporting] = useState(false);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     if (isAdmin) apiSWR('/branches', (r) => setBranches(r.branches)).catch(() => {});
@@ -64,7 +66,13 @@ function BookingHistory() {
       clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [month, branchId, type, status, partyId, q, page]);
+  }, [month, branchId, type, status, partyId, q, page, reload]);
+
+  function afterDelete() {
+    setError('');
+    if (data.bookings.length === 1 && page > 1) setPage(page - 1); // that was the last row on this page
+    else setReload((r) => r + 1);
+  }
 
   async function exportCSV() {
     setExporting(true);
@@ -151,13 +159,14 @@ function BookingHistory() {
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Docket</th><th>Date</th><th>Type</th><th>Client / sender</th><th>Receiver</th><th>Destination</th>
+                    {isAdmin && <th className="no-print"><span className="sr-only">Delete</span></th>}<th>Docket</th><th>Date</th><th>Type</th><th>Client / sender</th><th>Receiver</th><th>Destination</th>
                     <th className="num">Boxes</th><th className="num">Chg. wt</th><th className="num">Before GST</th><th className="num">Total</th><th>Status</th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.bookings.map((b) => (
                     <tr key={b.id} className={b.currentStatus === 'CANCELLED' ? 'inactive' : undefined}>
+                      {isAdmin && <td className="no-print"><DeleteBookingButton booking={b} onDeleted={afterDelete} onError={setError} /></td>}
                       <td>
                         <a href={`/bookings/${b.id}/print`} target="_blank" rel="noreferrer" className="row-link">{b.docketNumber}</a>
                         <div className="cell-sub">{b.branch?.name}</div>
