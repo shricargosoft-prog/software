@@ -1,83 +1,61 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
-import { useAuth } from './AuthProvider';
-import Combobox from './Combobox';
+import { useEffect, useState } from 'react';
 import Icon from './Icon';
 import { StatusChip, TypeChip } from './ReportBits';
 import { apiSWR, formatDate, formatINR } from '@/lib/api';
-import { partyLabels } from '@/lib/parties';
 
 const PAGE_SIZE = 20;
 
-// Booking history beside the booking form: docket search, party + date filter, newest date first.
+// Booking history beside the booking form: one search box (docket number or party name), date filter, newest date first.
 // "Party" = an account client or a walk-in (cash) sender. savedId changes after each save: reload.
 export default function BookingPanel({ savedId }) {
-  const { user } = useAuth();
-  const [docket, setDocket] = useState('');
+  const [text, setText] = useState('');
+  const [party, setParty] = useState(null); // a party name was clicked: { partyId } or { sender }, exactly that party
   const [showFilter, setShowFilter] = useState(false);
-  const [party, setParty] = useState(null); // { label, partyId } or { label, sender }
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [page, setPage] = useState(1);
-  const [clients, setClients] = useState([]);
-  const [senders, setSenders] = useState([]);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    let live = true;
-    apiSWR('/parties', (r) => live && setClients(r.parties)).catch(() => {});
-    apiSWR('/bookings/senders', (r) => live && setSenders(r.senders)).catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [savedId]);
-
-  const options = useMemo(
-    () => [
-      ...partyLabels(clients, user.role === 'ADMIN').map((c) => ({ label: c.label, partyId: c.id })),
-      ...senders.map((s) => ({ label: `${s} · cash`, sender: s })),
-    ],
-    [clients, senders, user.role],
-  );
-  const labels = useMemo(() => options.map((o) => o.label), [options]);
-
   // Any change of the filter starts again at page 1
-  const change = (set) => (value) => {
-    set(value);
+  function search(value, exactParty = null) {
+    setText(value);
+    setParty(exactParty);
+    setPage(1);
+  }
+  const changeDate = (set) => (e) => {
+    set(e.target.value);
     setPage(1);
   };
-  const pickParty = change(setParty);
+  const find = text.trim();
   const badDates = Boolean(from && to && from > to);
-  const filters = (party ? 1 : 0) + (from || to ? 1 : 0);
 
   useEffect(() => {
     if (badDates) return undefined;
     let live = true;
     const qs = new URLSearchParams({ month: 'all', pageSize: PAGE_SIZE, page });
-    if (docket.trim()) qs.set('docket', docket.trim());
     if (party?.partyId) qs.set('partyId', party.partyId);
-    if (party?.sender) qs.set('sender', party.sender);
+    else if (party?.sender) qs.set('sender', party.sender);
+    else if (find) qs.set('find', find);
     if (from) qs.set('from', from);
     if (to) qs.set('to', to);
     const t = setTimeout(() => {
       apiSWR(`/bookings?${qs}`, (d) => live && (setData(d), setError('')))
         .catch((e) => live && setError(e.message));
-    }, docket ? 250 : 0);
+    }, find && !party ? 250 : 0);
     return () => {
       live = false;
       clearTimeout(t);
     };
-  }, [docket, party, from, to, badDates, page, savedId]);
+  }, [find, party, from, to, badDates, page, savedId]);
 
   function clearAll() {
-    setDocket('');
-    setParty(null);
+    search('');
     setFrom('');
     setTo('');
-    setPage(1);
   }
 
   // The list comes newest date first: one heading per date
@@ -107,37 +85,27 @@ export default function BookingPanel({ savedId }) {
       <div className="bpanel-tools">
         <label className="search-box">
           <Icon name="search" size={16} />
-          <input type="search" placeholder="Docket number" aria-label="Search by docket number" autoComplete="off" value={docket} onChange={(e) => change(setDocket)(e.target.value)} />
+          <input type="search" placeholder="Docket no. or party name" aria-label="Search by docket number or party name" autoComplete="off" value={text} onChange={(e) => search(e.target.value)} />
         </label>
-        <button type="button" className={`secondary-btn tool-btn${filters ? ' on' : ''}`} aria-expanded={showFilter} onClick={() => setShowFilter((s) => !s)}>
-          <Icon name="filter" size={16} /> Filter{filters ? ` (${filters})` : ''}
+        <button type="button" className={`secondary-btn tool-btn${from || to ? ' on' : ''}`} aria-expanded={showFilter} onClick={() => setShowFilter((s) => !s)}>
+          <Icon name="filter" size={16} /> Filter
         </button>
       </div>
 
       {showFilter && (
         <div className="bpanel-filter">
-          <div className="field">
-            <label htmlFor="bp-party">Party name</label>
-            <Combobox
-              id="bp-party"
-              options={labels}
-              value={party?.label || ''}
-              placeholder="Type to search party"
-              onChange={(label) => pickParty(options.find((o) => o.label === label) || null)}
-            />
-          </div>
           <div className="bpanel-dates">
-            <label className="field"><span>From date</span><input type="date" value={from} onChange={(e) => change(setFrom)(e.target.value)} /></label>
-            <label className="field"><span>To date</span><input type="date" value={to} onChange={(e) => change(setTo)(e.target.value)} /></label>
+            <label className="field"><span>From date</span><input type="date" value={from} onChange={changeDate(setFrom)} /></label>
+            <label className="field"><span>To date</span><input type="date" value={to} onChange={changeDate(setTo)} /></label>
           </div>
           {badDates && <span className="field-error">From date is after To date</span>}
         </div>
       )}
 
-      {(party || from || to || docket.trim()) && (
+      {(find || from || to) && (
         <div className="bpanel-now">
           <span>
-            {party ? <b>{party.label}</b> : 'Filtered'}
+            {find ? <b>{find}</b> : 'Selected dates'}
             {!badDates && data && <> · {data.count} booking{data.count === 1 ? '' : 's'} · {formatINR(data.totals.grandTotal)}</>}
           </span>
           <button type="button" className="link-like" onClick={clearAll}>Clear</button>
@@ -146,7 +114,7 @@ export default function BookingPanel({ savedId }) {
 
       {error && <div className="alert error">{error}</div>}
       {!data && !error && <p className="muted small">Loading…</p>}
-      {!badDates && data && data.count === 0 && <p className="muted small">{filters || docket.trim() ? 'No bookings match.' : 'No bookings yet.'}</p>}
+      {!badDates && data && data.count === 0 && <p className="muted small">{find || from || to ? 'No bookings match.' : 'No bookings yet.'}</p>}
 
       {!badDates && days.map(({ day, rows }) => (
         <div key={day} className="bpanel-day">
@@ -154,9 +122,6 @@ export default function BookingPanel({ savedId }) {
           <ul>
             {rows.map((b) => {
               const name = b.party?.name || b.senderName;
-              const option = b.party
-                ? options.find((o) => o.partyId === b.party.id) || { label: name, partyId: b.party.id }
-                : options.find((o) => o.sender?.toLowerCase() === name.trim().toLowerCase()) || { label: `${name} · cash`, sender: name };
               return (
                 <li key={b.id} className={b.currentStatus === 'CANCELLED' ? 'cancelled' : undefined}>
                   <div className="bpanel-row">
@@ -164,7 +129,7 @@ export default function BookingPanel({ savedId }) {
                     <b>{formatINR(b.grandTotal)}</b>
                   </div>
                   <div className="bpanel-row">
-                    <button type="button" className="link-like" title={`Show all bookings of ${name}`} onClick={() => pickParty(option)}>{name}</button>
+                    <button type="button" className="link-like" title={`Show all bookings of ${name}`} onClick={() => search(name, b.party ? { partyId: b.party.id } : { sender: name.trim() })}>{name}</button>
                     <TypeChip type={b.bookingType} toPay={b.toPay} />
                   </div>
                   <div className="bpanel-row cell-sub">

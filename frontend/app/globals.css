@@ -653,6 +653,7 @@ input.changed { border-color: #f79009; background: #fffaeb; }
 .bpanel-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .bpanel-dates input { min-width: 0; padding: 8px 6px; font-size: 13px; }
 .bpanel-now { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: #eef4ff; font-size: 13px; overflow-wrap: anywhere; }
+.bpanel-now .link-like { flex: none; }
 .bpanel-day h3 { margin: 14px 0 2px; font-size: 12px; font-weight: 700; color: var(--muted); }
 .bpanel-day ul { list-style: none; margin: 0; padding: 0; }
 .bpanel-day li { padding: 9px 0; border-top: 1px solid #eaecf0; font-size: 14px; }

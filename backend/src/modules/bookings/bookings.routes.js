@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { requireRole } from '../auth/session.js';
 import { validateAccountBooking, validateCashBooking } from './bookings.validation.js';
-import { listBookings, listCashSenders } from './bookings.list.js';
+import { listBookings } from './bookings.list.js';
 import { BookingFieldError, createAccountBooking, createCashBooking, deleteBooking, docketExists, getBooking, DuplicateDocketError } from './bookings.service.js';
 
 export const bookingsRouter = Router();
@@ -13,12 +13,7 @@ bookingsRouter.get('/check-docket', async (req, res) => {
   res.json({ docket, exists: await docketExists(docket) });
 });
 
-// GET /api/bookings/senders  ->  names of walk-in (cash) customers for the party search
-bookingsRouter.get('/senders', async (req, res) => {
-  res.json({ senders: await listCashSenders(req.query, req.user) });
-});
-
-// GET /api/bookings?month=2026-12|all&from=&to=&branchId=&partyId=&sender=&docket=&type=CASH|ACCOUNT&q=&page=
+// GET /api/bookings?month=2026-12|all&from=&to=&branchId=&partyId=&sender=&find=&type=CASH|ACCOUNT&q=&page=
 // Booking history with totals. A branch sees only its own bookings.
 bookingsRouter.get('/', async (req, res) => {
   res.json(await listBookings(req.query, req.user));
