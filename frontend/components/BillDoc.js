@@ -131,10 +131,11 @@ function Totals({ bill }) {
 }
 
 const Words = ({ bill }) => <div className="b-words"><div className="b-label">Amount in words</div>{amountInWords(bill.totals.total)}</div>;
+// bill.stamp = picture of our stamp + signature (only when the checkbox next to Done is ticked)
 const Sign = ({ bill }) => (
   <div className="b-sign">
     <div><span>For <b>{bill.party.name}</b></span><span>Client signature &amp; stamp</span></div>
-    <div><span>For <b>{COMPANY.name}</b></span><span>Authorised signatory</span></div>
+    <div className={bill.stamp ? 'b-stamped' : undefined}><span>For <b>{COMPANY.name}</b></span>{bill.stamp && <img src={bill.stamp} alt="Stamp and signature" />}<span>Authorised signatory</span></div>
   </div>
 );
 // The same SAC code on every bill, just above the bank details

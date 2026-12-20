@@ -18,7 +18,7 @@ const DB_KEY = Object.fromEntries(Object.entries(KEYS).map(([db, name]) => [name
 const ZERO_ALLOWED = new Set(['gstRate', 'weightRoundStep', 'fuelPercent', 'freightRate', 'eddSameStateDays', 'eddOtherStateDays']);
 
 export async function getSettings() {
-  const rows = await prisma.setting.findMany();
+  const rows = await prisma.setting.findMany({ where: { key: { in: Object.keys(KEYS) } } });
   // branchState is not a setting any more: GST uses the booking branch's state
   const { branchState: _unused, ...settings } = { ...DEFAULT_SETTINGS };
   for (const row of rows) {

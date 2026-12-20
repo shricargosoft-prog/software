@@ -2,6 +2,7 @@
 // Same money rules as the client history (cancelled bookings never counted). Nothing is saved.
 import { prisma } from '../../db.js';
 import { getBank } from '../settings/bank.service.js';
+import { getStamp } from '../settings/stamp.service.js';
 import { isoDate, num, parseDate, todayIST } from '../../lib/period.js';
 
 const MAX_DOCKETS = 3000;
@@ -52,7 +53,7 @@ export async function clientBill(partyId, { from, to }, user) {
     : null;
   if (!party) throw new BillError('Client not found', 404);
 
-  const [bank, bookings] = await Promise.all([getBank(), prisma.booking.findMany({
+  const [bank, stamp, bookings] = await Promise.all([getBank(), getStamp(), prisma.booking.findMany({
     where: { partyId, bookingType: 'ACCOUNT', bookingDate: { gte: a, lte: b }, currentStatus: { not: 'CANCELLED' } },
     orderBy: [{ bookingDate: 'asc' }, { id: 'asc' }],
     take: MAX_DOCKETS + 1,
@@ -62,5 +63,5 @@ export async function clientBill(partyId, { from, to }, user) {
     },
   })]);
   if (bookings.length > MAX_DOCKETS) throw new BillError(`More than ${MAX_DOCKETS} dockets in one bill. Choose a shorter date range.`);
-  return { number: billNumber(partyId, from, to), date: todayIST(), from, to, party, bank, ...billLines(bookings) };
+  return { number: billNumber(partyId, from, to), date: todayIST(), from, to, party, bank, stamp, ...billLines(bookings) };
 }

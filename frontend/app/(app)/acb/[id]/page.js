@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
-import { RoleGate } from '@/components/AuthProvider';
+import { RoleGate, useAuth } from '@/components/AuthProvider';
 import BillDates from '@/components/BillDates';
 import BillDoc, { BILL_FORMATS } from '@/components/BillDoc';
 import Icon from '@/components/Icon';
@@ -25,6 +25,9 @@ function ClientBill() {
   const from = params.get('from') || '';
   const to = params.get('to') || '';
   const chosen = BILL_FORMATS.find((f) => f.id === params.get('format')); // set = the bill itself is open
+  const stamped = params.get('stamp') === '1'; // with our stamp + signature
+  const { user } = useAuth();
+  const [stamp, setStamp] = useState(stamped);
   const [format, setFormat] = useState(chosen?.id || '');
   const [result, setResult] = useState(null); // { key, bill } or { key, error }
   const printNow = useRef(false);
@@ -49,8 +52,10 @@ function ClientBill() {
     e.preventDefault();
     if (!format) return;
     printNow.current = true;
-    router.push(url({ format }));
+    router.push(url({ format, ...(stamp && bill.stamp ? { stamp: '1' } : {}) }));
   }
+
+  const shown = bill && (stamp ? bill : { ...bill, stamp: null });
 
   if (bill && chosen && bill.items.length) {
     return (
@@ -60,7 +65,7 @@ function ClientBill() {
           <span className="muted">{chosen.name}</span>
           <button type="button" className="primary-btn auto" autoFocus onClick={() => printBill(bill)}>Print</button>
         </div>
-        <div className="bill-view"><BillDoc bill={bill} format={chosen.id} /></div>
+        <div className="bill-view"><BillDoc bill={stamped ? bill : { ...bill, stamp: null }} format={chosen.id} /></div>
       </>
     );
   }
@@ -87,13 +92,18 @@ function ClientBill() {
             {BILL_FORMATS.map((f) => (
               <label key={f.id} className="bill-card">
                 <input type="radio" name="format" value={f.id} checked={format === f.id} onChange={() => setFormat(f.id)} />
-                <span className="bill-thumb" inert><BillDoc bill={bill} format={f.id} preview /></span>
+                <span className="bill-thumb" inert><BillDoc bill={shown} format={f.id} preview /></span>
                 <span className="bill-name"><b>{f.name}</b><small>{f.note}</small></span>
               </label>
             ))}
           </fieldset>
           <div className="bill-done">
             <span>{format ? <>Selected: <b>{BILL_FORMATS.find((f) => f.id === format).name}</b></> : 'Click the format you want to give the client'}</span>
+            <label>
+              <input type="checkbox" checked={stamp && Boolean(bill.stamp)} disabled={!bill.stamp} onChange={(e) => setStamp(e.target.checked)} />
+              Add stamp &amp; signature
+            </label>
+            {!bill.stamp && <small className="muted">{user.role === 'ADMIN' ? <Link href="/account">Add the picture in My Account first</Link> : 'The admin has to add the picture in My Account first'}</small>}
             <button type="submit" className="primary-btn auto" disabled={!format}>Done</button>
           </div>
         </form>

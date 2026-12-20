@@ -734,3 +734,10 @@ input.changed { border-color: #f79009; background: #fffaeb; }
   .pod-links .delete-btn { margin-left: auto; }
 }
 .link-like.auto-link { align-self: flex-start; font-size: 12px; font-weight: 500; }
+
+/* My Account: stamp & signature */
+.stamp-view { display: block; width: 100%; max-width: 340px; height: auto; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+.stamp-actions { display: flex; align-items: center; gap: 16px; margin-top: 14px; }
+.stamp-actions .secondary-btn { margin: 0; cursor: pointer; }
+.stamp-actions .secondary-btn:focus-within { outline: 3px solid #9cc0f5; outline-offset: 2px; }
+.stamp-actions .is-busy { opacity: .6; pointer-events: none; }

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@/components/AuthProvider';
 import BankDetails from '@/components/BankDetails';
+import StampImage from '@/components/StampImage';
 import { ROLE_LABEL } from '@/lib/roles';
 import { api, formatDateTime } from '@/lib/api';
 import { browserSupportsWebAuthn, guessDeviceName, passkeyErrorMessage, registerPasskey } from '@/lib/passkey';
@@ -149,7 +150,7 @@ export default function AccountPage() {
         </dl>
         {user.mustChangePassword && <div className="alert warn">Please change your temporary password below before continuing.</div>}
       </section>
-      {user.role === 'ADMIN' && <BankDetails />}
+      {user.role === 'ADMIN' && <><BankDetails /><StampImage /></>}
       <Passkeys />
       <ChangePassword />
     </div>
