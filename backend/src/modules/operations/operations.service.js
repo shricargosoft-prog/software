@@ -123,6 +123,18 @@ export async function recentManifests(type, branch) {
   }));
 }
 
+const undoSelect = { id: true, docketNumber: true, branchId: true, currentBranchId: true, trackingEvents: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, status: true, createdAt: true } } };
+
+// Undoes "out for delivery": the parcel is in the godown again with its earlier status, and that tracking step is removed
+async function backToGodown(tx, b) {
+  const step = b.trackingEvents.find((e) => e.status === 'OUT_FOR_DELIVERY');
+  const status = b.trackingEvents.find((e) => READY.includes(e.status))?.status || (b.currentBranchId && b.currentBranchId !== b.branchId ? 'INWARD' : 'BOOKED');
+  const { count } = await tx.booking.updateMany({ where: { id: b.id, currentStatus: 'OUT_FOR_DELIVERY' }, data: { currentStatus: status } });
+  if (!count) throw new OpsError(`Docket ${b.docketNumber} was just updated by someone else. Please try again`, 409);
+  if (step) await tx.trackingEvent.delete({ where: { id: step.id } });
+  return status;
+}
+
 // Deletes a DRS made by mistake. Parcels still out for delivery on it go back to the godown as they were before
 // (that tracking step is removed too); delivered and failed ones keep their status and POD.
 export async function deleteDrs(id, user) {
@@ -137,15 +149,9 @@ export async function deleteDrs(id, user) {
         // a later DRS has the parcel now: leave it there
         manifestItems: { some: { manifestId: id }, none: { manifestId: { gt: id }, manifest: { type: 'DRS' } } },
       },
-      select: { id: true, docketNumber: true, branchId: true, currentBranchId: true, trackingEvents: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, status: true } } },
+      select: undoSelect,
     });
-    for (const b of out) {
-      const step = b.trackingEvents.find((e) => e.status === 'OUT_FOR_DELIVERY');
-      const before = b.trackingEvents.find((e) => READY.includes(e.status))?.status || (b.currentBranchId && b.currentBranchId !== b.branchId ? 'INWARD' : 'BOOKED');
-      const { count } = await tx.booking.updateMany({ where: { id: b.id, currentStatus: 'OUT_FOR_DELIVERY' }, data: { currentStatus: before } });
-      if (!count) throw new OpsError(`Docket ${b.docketNumber} was just updated by someone else. Please try again`, 409);
-      if (step) await tx.trackingEvent.delete({ where: { id: step.id } });
-    }
+    for (const b of out) await backToGodown(tx, b);
     await tx.manifest.delete({ where: { id } });
     return { number: manifestNumber(m), returned: out.length };
   }, { timeout: 30_000 });
@@ -272,16 +278,24 @@ export async function savePod(id, image, receivedBy, user) {
 }
 
 // Deletes a wrong POD. POD = delivered, so the parcel is out for delivery again (the Delivered tracking step goes too).
+// Its DRS was deleted meanwhile: then it goes to the godown, otherwise no DRS would hold it and no new one could take it.
 export async function deletePod(id, user) {
   const b = await heldDocket(id, user);
-  await prisma.$transaction(async (tx) => {
+  const status = await prisma.$transaction(async (tx) => {
     const { count } = await tx.booking.updateMany({ where: { id: b.id, currentStatus: 'DELIVERED', pod: { isNot: null } }, data: { currentStatus: 'OUT_FOR_DELIVERY' } });
     if (!count) throw new OpsError(`Docket ${b.docketNumber} has no POD. It may be deleted already`, 404);
     await tx.pod.delete({ where: { bookingId: b.id } });
     const step = await tx.trackingEvent.findFirst({ where: { bookingId: b.id, status: 'DELIVERED' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true } });
     if (step) await tx.trackingEvent.delete({ where: { id: step.id } });
+    const now = await tx.booking.findUnique({ where: { id: b.id }, select: undoSelect });
+    const sentOut = now.trackingEvents.find((e) => e.status === 'OUT_FOR_DELIVERY')?.createdAt;
+    // the DRS of this delivery is made together with its tracking step; older ones (failed attempts) do not count
+    const drs = await tx.manifest.findFirst({
+      where: { type: 'DRS', items: { some: { bookingId: b.id } }, ...(sentOut ? { createdAt: { gte: new Date(sentOut.getTime() - 5000) } } : {}) }, select: { id: true },
+    });
+    return drs ? 'OUT_FOR_DELIVERY' : backToGodown(tx, now);
   });
-  return { docketNumber: b.docketNumber };
+  return { docketNumber: b.docketNumber, status };
 }
 
 // The booking branch and the delivering branch can open it

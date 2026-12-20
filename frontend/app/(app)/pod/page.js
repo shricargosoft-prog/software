@@ -47,11 +47,11 @@ export default function PodPage() {
   }
 
   async function removePod(d) {
-    if (!window.confirm(`Delete the POD of docket ${d.docketNumber} (${d.receiverName})?\n\nThe photo is removed and the docket goes back to Out for delivery, so you can upload the right POD. The photo cannot be brought back.`)) return;
+    if (!window.confirm(`Delete the POD of docket ${d.docketNumber} (${d.receiverName})?\n\nThe photo is removed and the docket goes back to Out for delivery, so you can upload the right POD. If its DRS is deleted, it goes back to the godown. The photo cannot be brought back.`)) return;
     setDeleting(d.id);
     try {
-      await api(`/operations/pod/${d.id}`, { method: 'DELETE' });
-      done(`POD of docket ${d.docketNumber} deleted. It is out for delivery again.`);
+      const r = await api(`/operations/pod/${d.id}`, { method: 'DELETE' });
+      done(`POD of docket ${d.docketNumber} deleted. ${r.status === 'OUT_FOR_DELIVERY' ? 'It is out for delivery again.' : 'It is back in the godown: you can put it on a new DRS.'}`);
     } catch (e) {
       setMsg({ type: 'error', text: e.message });
       setReload((n) => n + 1);
