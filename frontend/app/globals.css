@@ -48,10 +48,11 @@ a { color: var(--primary); }
 
 /* Booking layout */
 .booking { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; align-items: start; }
-.booking-side { position: sticky; top: 12px; }
+/* stays in view below the top bar; scrolls by itself when the history makes it longer than the screen */
+.booking-side { position: sticky; top: 74px; max-height: calc(100vh - 122px); overflow-y: auto; scrollbar-width: thin; }
 @media (max-width: 960px) {
-  .booking { grid-template-columns: 1fr; }
-  .booking-side { position: static; }
+  .booking { grid-template-columns: minmax(0, 1fr); }
+  .booking-side { position: static; max-height: none; overflow: visible; }
 }
 .card { background: var(--card); border: 1px solid #e4e7ec; border-radius: 10px; padding: 16px 18px; margin-bottom: 16px; }
 .card h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 12px; }
@@ -92,6 +93,13 @@ input.invalid, input[aria-invalid='true'] { border-color: var(--danger); backgro
 .dims-table td:first-child { width: 28px; color: var(--muted); font-size: 13px; }
 .dims-table .num { text-align: right; white-space: nowrap; width: 90px; }
 .dims-table input { min-width: 60px; }
+@media (max-width: 560px) {
+  .dims { padding: 10px 8px; overflow-x: auto; }
+  .dims-table th, .dims-table td { padding: 3px 2px; }
+  .dims-table td:first-child { width: 16px; }
+  .dims-table .num { width: auto; }
+  .dims-table input { min-width: 44px; padding: 8px 6px; }
+}
 .invalid-row input { border-color: var(--danger); }
 .icon-btn { border: none; background: transparent; color: var(--muted); cursor: pointer; font-size: 14px; padding: 6px; }
 .icon-btn:hover { color: var(--danger); }
@@ -632,3 +640,24 @@ input.changed { border-color: #f79009; background: #fffaeb; }
 .delete-btn { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 5px 10px; border: 1px solid #fecdca; border-radius: 8px; background: #fff; color: var(--danger); font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .delete-btn:hover { background: var(--danger-bg); border-color: var(--danger); }
 .delete-btn:disabled { opacity: .6; cursor: default; }
+
+/* ---------- Booking history beside the Cash Booking form ---------- */
+.bpanel { padding: 14px; }
+.bpanel-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 10px; font-size: 13px; }
+.bpanel-head h2 { margin: 0; }
+.bpanel-tools { display: flex; gap: 8px; }
+.bpanel-tools .search-box { flex: 1 1 0; width: auto; min-width: 0; }
+.bpanel-tools .tool-btn { flex: none; margin: 0; }
+.bpanel-tools .tool-btn.on { border-color: var(--primary); color: var(--primary); font-weight: 700; }
+.bpanel-filter { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; padding: 10px; border-radius: 8px; background: #f9fafb; border: 1px solid #eaecf0; }
+.bpanel-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bpanel-dates input { min-width: 0; padding: 8px 6px; font-size: 13px; }
+.bpanel-now { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: #eef4ff; font-size: 13px; overflow-wrap: anywhere; }
+.bpanel-day h3 { margin: 14px 0 2px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.bpanel-day ul { list-style: none; margin: 0; padding: 0; }
+.bpanel-day li { padding: 9px 0; border-top: 1px solid #eaecf0; font-size: 14px; }
+.bpanel-day li.cancelled { opacity: .6; }
+.bpanel-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.bpanel-row > :first-child { min-width: 0; overflow-wrap: anywhere; text-align: left; }
+.bpanel-row b, .bpanel-row .chip { flex: none; }
+.bpanel .pager { flex-wrap: nowrap; }

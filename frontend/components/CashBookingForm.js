@@ -1,8 +1,10 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import BookingPanel from './BookingPanel';
 import Combobox from './Combobox';
 import { useAuth } from './AuthProvider';
+import { partyLabels } from '@/lib/parties';
 import { STATES, citiesOf } from '@/lib/india-locations';
 import { DEFAULT_SETTINGS, boxVolumetricWeight, calculateBooking, isFilledDimension, round2, toNum } from '@/lib/calc';
 import { api, formatINR, formatKg, todayLocal } from '@/lib/api';
@@ -78,17 +80,6 @@ function fieldElementId(key) {
 
 // Stops the mouse wheel from changing number fields by accident
 const noWheel = (e) => e.currentTarget.blur();
-
-// Client names for the dropdown; the admin also sees the branch code
-function partyLabels(parties, withBranch) {
-  const seen = {};
-  return parties.map((p) => {
-    let label = withBranch ? `${p.name} (${p.branch.code})` : p.name;
-    if (seen[label]) label = `${label} #${p.id}`;
-    seen[label] = true;
-    return { id: p.id, name: p.name, label };
-  });
-}
 
 // mode "cash" = walk-in Cash Booking, "account" = Account Booking for a client (billed monthly)
 export default function CashBookingForm({ mode = 'cash' }) {
@@ -726,6 +717,7 @@ export default function CashBookingForm({ mode = 'cash' }) {
             {form.ewayBills.length > 0 && <><br />E-way bills: {form.ewayBills.length}</>}
           </p>
         </section>
+        {!isAccount && <BookingPanel savedId={lastSaved?.id} />}
       </aside>
     </form>
   );

@@ -27,6 +27,14 @@ export function bookingWhere(query, user) {
   if (TYPES.includes(query.type)) where.bookingType = query.type;
   if (STATUSES.includes(query.status)) where.currentStatus = query.status;
   if (query.toPay === 'true') where.toPay = true;
+  // Search by docket number only, and one walk-in customer (they have no client record, only the sender name)
+  const docket = String(query.docket || '').trim().slice(0, 60);
+  if (docket) where.docketNumber = { contains: docket, mode: 'insensitive' };
+  const sender = String(query.sender || '').trim().slice(0, 200);
+  if (sender) {
+    where.bookingType = 'CASH';
+    where.senderName = { equals: sender, mode: 'insensitive' };
+  }
   const q = String(query.q || '').trim().slice(0, 60);
   if (q) {
     where.OR = ['docketNumber', 'senderName', 'receiverName', 'destCity', 'destState', 'invoiceNumber'].map((f) => ({
@@ -35,6 +43,25 @@ export function bookingWhere(query, user) {
     where.OR.push({ ewayBills: { some: { ewayBillNumber: { contains: q } } } });
   }
   return where;
+}
+
+// Names of walk-in (cash) senders, newest first, for the party search
+export async function listCashSenders(query, user) {
+  const branchId = scopeBranchId(query, user);
+  const rows = await prisma.booking.groupBy({
+    by: ['senderName'],
+    where: { bookingType: 'CASH', ...(branchId ? { branchId } : {}) },
+    _max: { id: true },
+    orderBy: { _max: { id: 'desc' } },
+    take: 2000,
+  });
+  // "Ramesh" and "RAMESH" are one customer (the list ignores capitals too)
+  const names = new Map();
+  for (const { senderName } of rows) {
+    const key = senderName.trim().toLowerCase();
+    if (!names.has(key)) names.set(key, senderName.trim());
+  }
+  return [...names.values()];
 }
 
 export async function listBookings(query, user) {
