@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { RoleGate } from '@/components/AuthProvider';
 import Icon from '@/components/Icon';
-import { OpsHead, ScanBox, useOpsBranch } from '@/components/OpsBits';
+import { OpsHead, ScanBox, linkDone, useOpsBranch } from '@/components/OpsBits';
 import { StatusChip } from '@/components/ReportBits';
 import { api, apiSWR, formatDateTime, formatINR, formatNumber } from '@/lib/api';
 
@@ -45,6 +45,14 @@ export default function ManifestPage({ type }) {
       setMsg({ type: 'error', text: e.message });
     }
   }
+
+  // "Make DRS" in the pending list: that docket is already in the list here
+  useEffect(() => {
+    const docket = data && ops.asked.current;
+    if (!docket) return;
+    linkDone(ops.asked);
+    scan(docket);
+  }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function save() {
     setSaving(true);

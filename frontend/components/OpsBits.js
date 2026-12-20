@@ -7,16 +7,28 @@ import { apiSWR } from '@/lib/api';
 
 // Admin can work as any branch; a branch login only as itself. branchId is null until loaded.
 export function useOpsBranch() {
+  const isAdmin = useAuth().user.role === 'ADMIN';
+  // Opened from a pending list: ?branch= (admin) and ?docket=, which the page takes when its data is there
+  const asked = useRef(null);
   const [branches, setBranches] = useState([]);
   const [branchId, setBranchId] = useState(null);
   const [branchError, setBranchError] = useState('');
   useEffect(() => {
+    const link = new URLSearchParams(window.location.search);
+    asked.current ??= link.get('docket') || '';
+    const wanted = isAdmin ? Number(link.get('branch')) : 0;
     apiSWR('/operations/branches', (r) => {
       setBranches(r.branches);
-      setBranchId((id) => id ?? r.mine);
+      setBranchId((id) => id ?? (r.branches.some((b) => b.id === wanted) ? wanted : r.mine));
     }).catch((e) => setBranchError(e.message));
-  }, []);
-  return { branches, branchId, setBranchId, branchError };
+  }, [isAdmin]);
+  return { branches, branchId, setBranchId, branchError, asked };
+}
+
+// The docket of the link was used: a refresh must not add it again
+export function linkDone(asked) {
+  asked.current = '';
+  window.history.replaceState(null, '', window.location.pathname);
 }
 
 export function OpsHead({ title, sub, branches, branchId, setBranchId }) {

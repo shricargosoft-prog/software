@@ -813,6 +813,24 @@ input.changed { border-color: #f79009; background: #fffaeb; }
   .finger-pic.is-saving .fill { animation: none; stroke-dashoffset: 0; }
 }
 
+/* ---------- Dashboard: DRS / POD pending ---------- */
+.todo-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+.todo { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 14px 16px; border: 1px solid #e4e7ec; border-radius: 12px; background: #fff; box-shadow: var(--shadow); color: var(--text); text-decoration: none; }
+.todo:hover { border-color: var(--primary); }
+.todo:focus-visible { outline: 3px solid #9cc0f5; outline-offset: 2px; }
+.todo > svg { flex: none; color: var(--muted); }
+.todo-icon { flex: none; width: 42px; height: 42px; border-radius: 10px; display: grid; place-items: center; background: var(--success-bg); color: var(--success); }
+.todo-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.todo-text span { font-size: 13px; color: var(--muted); }
+.todo-n { font-size: 28px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.todo.is-open { border-left: 4px solid var(--warn); }
+.todo.is-open .todo-icon { background: var(--warn-bg); color: var(--warn); }
+.todo.is-open .todo-n { color: var(--warn); }
+@media (max-width: 700px) { .todo-row { grid-template-columns: 1fr; gap: 10px; } }
+@media print { .todo-row { display: none; } }
+.data-table .tool-btn { white-space: nowrap; }
+.late { color: var(--danger); font-weight: 700; }
+
 /* ---------- Install app (components/InstallApp.js), installed app ---------- */
 .app-only.app-only { display: none; }
 @media (display-mode: standalone) { .app-only.app-only { display: inline-flex; align-items: center; margin: 0 auto 0 0; } }

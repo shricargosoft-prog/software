@@ -1,8 +1,9 @@
 // Outward, inward, DRS and POD. ?branchId= / body.branchId: admin only, a branch login always works as itself.
 import express, { Router } from 'express';
 import { prisma } from '../../db.js';
+import { scopeBranchId } from '../../lib/period.js';
 import {
-  createManifest, deleteDrs, deletePod, failDelivery, FAIL_REASONS, getManifest, getPod, incoming, lastDelivered, OpsError, opsBranch, outForDelivery, readyDocket, readyList, receive, recentManifests, savePod,
+  createManifest, deleteDrs, deletePod, failDelivery, FAIL_REASONS, getManifest, getPod, incoming, lastDelivered, OpsError, opsBranch, outForDelivery, PENDING, pendingList, readyDocket, readyList, receive, recentManifests, savePod,
 } from './operations.service.js';
 
 export const operationsRouter = Router();
@@ -11,6 +12,12 @@ const TYPES = ['OUTWARD', 'DRS'];
 operationsRouter.get('/branches', async (req, res) => {
   const branches = await prisma.branch.findMany({ where: { isActive: true }, orderBy: [{ isHub: 'desc' }, { name: 'asc' }], select: { id: true, name: true, city: true } });
   res.json({ branches, mine: (await opsBranch('', req.user)).id });
+});
+
+// DRS / POD still to do. Admin: every branch, or the one asked for.
+operationsRouter.get('/pending', async (req, res) => {
+  const type = PENDING.includes(req.query.type) ? req.query.type : 'drs';
+  res.json(await pendingList(type, scopeBranchId(req.query, req.user)));
 });
 
 // Parcels in this branch's godown, and the last manifests made

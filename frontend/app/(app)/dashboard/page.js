@@ -74,6 +74,20 @@ export default function Dashboard() {
 
       {data && (
         <>
+          {/* ---------- Work still to do: opens the list ---------- */}
+          {data.pending && (
+            <nav className="todo-row" aria-label="Pending work">
+              {[['drs', 'DRS pending', 'In godown, DRS not made yet', 'box'], ['pod', 'POD pending', 'Out for delivery, POD not uploaded yet', 'camera']].map(([type, label, sub, icon]) => (
+                <Link key={type} href={`/pending?type=${type}${branchId ? `&branch=${branchId}` : ''}`} className={`todo${data.pending[type] ? ' is-open' : ''}`}>
+                  <span className="todo-icon"><Icon name={icon} size={22} /></span>
+                  <span className="todo-text"><b>{label}</b><span>{data.pending[type] ? sub : 'All done'}</span></span>
+                  <span className="todo-n">{data.pending[type].toLocaleString('en-IN')}</span>
+                  <Icon name="right" size={18} />
+                </Link>
+              ))}
+            </nav>
+          )}
+
           {/* ---------- Profit / loss hero + KPIs ---------- */}
           <section className="hero-row">
             <div className={`hero-card ${t.profit < 0 ? 'is-loss' : t.profit > 0 ? 'is-profit' : ''}`}>

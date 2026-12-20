@@ -227,6 +227,41 @@ export async function outForDelivery(branch) {
   });
 }
 
+// Work still to do, for the dashboard and its lists. branchId = the branch that has the parcel now (null = all).
+//   drs: in a godown, not on a DRS yet (the same parcels as "In this godown" on the DRS page)
+//   pod: out for delivery, POD photo not uploaded yet
+// Every open docket counts, whatever month it was booked in.
+export const PENDING = ['drs', 'pod'];
+export const pendingWhere = (type, branchId) => ({ currentStatus: { in: type === 'pod' ? ['OUT_FOR_DELIVERY'] : READY }, ...(branchId ? atBranch(branchId) : {}) });
+
+export async function pendingCounts(branchId) {
+  const [drs, pod] = await Promise.all(PENDING.map((type) => prisma.booking.count({ where: pendingWhere(type, branchId) })));
+  return { drs, pod };
+}
+
+const PENDING_MAX = 500;
+export async function pendingList(type, branchId) {
+  const [counts, rows] = await Promise.all([
+    pendingCounts(branchId),
+    prisma.booking.findMany({
+      where: pendingWhere(type, branchId), orderBy: [{ bookingDate: 'asc' }, { id: 'asc' }], take: PENDING_MAX,
+      select: {
+        ...docketSelect,
+        trackingEvents: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1, select: { createdAt: true } },
+        manifestItems: { where: { manifest: { type: 'DRS' } }, orderBy: { id: 'desc' }, take: 1, select: { manifest: { select: { id: true, type: true, personName: true } } } },
+      },
+    }),
+  ]);
+  const dockets = rows.map((b) => {
+    const m = type === 'pod' ? b.manifestItems[0]?.manifest : null;
+    return {
+      ...card(b), at: { id: b.currentBranchId ?? b.branchId, name: b.currentBranch?.name || b.branch?.name || '' },
+      since: b.trackingEvents[0]?.createdAt ?? b.bookingDate, drs: m ? manifestNumber(m) : '', personName: m?.personName || '',
+    };
+  });
+  return { counts, dockets };
+}
+
 // Last parcels this branch delivered, to check or change the POD photo
 export async function lastDelivered(branch) {
   const rows = await prisma.booking.findMany({

@@ -8,6 +8,7 @@
 //   Cancelled bookings are never counted.
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../db.js';
+import { pendingCounts } from '../operations/operations.service.js';
 import { isoDate, num, parseMonth, shiftMonth, todayIST } from '../../lib/period.js';
 
 const { sql, empty, raw } = Prisma;
@@ -129,7 +130,7 @@ export async function overview(month, branchId) {
   const today = todayIST();
   const clientBranch = andBranch(branchId, 'p.branch_id');
 
-  const [daily, monthly, branches, prevBranches, headOffice, prevHeadOffice, todayRow, statusRows, topClients, categories, counts, recent] =
+  const [daily, monthly, branches, prevBranches, headOffice, prevHeadOffice, todayRow, statusRows, topClients, categories, counts, pending, recent] =
     await Promise.all([
       dailySeries(m, branchId),
       monthlySeries(m, branchId),
@@ -156,6 +157,7 @@ export async function overview(month, branchId) {
       prisma.$queryRaw`
         SELECT (SELECT COUNT(*)::int FROM parties p WHERE p.is_active ${clientBranch}) AS clients,
                (SELECT COUNT(*)::int FROM branches WHERE is_active) AS branches`,
+      pendingCounts(branchId),
       prisma.booking.findMany({
         where: { ...(branchId ? { branchId } : {}) },
         orderBy: { id: 'desc' },
@@ -192,6 +194,7 @@ export async function overview(month, branchId) {
     topClients: topClients.map((r) => ({ ...r, revenue: money(r.revenue), billed: money(r.billed) })),
     expenseCategories: categories.map((r) => ({ category: r.category, amount: money(r.amount) })),
     counts: counts[0],
+    pending, // DRS / POD still to do now, not only this month
     recent,
   };
 }

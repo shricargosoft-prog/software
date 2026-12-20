@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isJpeg, manifestNumber, whyNotReady } from '../src/modules/operations/operations.service.js';
+import { isJpeg, manifestNumber, pendingWhere, whyNotReady } from '../src/modules/operations/operations.service.js';
 
 const b = { docketNumber: 'D1', currentStatus: 'BOOKED', branchId: 1, currentBranchId: null, branch: { name: 'Hub' } };
 
@@ -25,4 +25,14 @@ test('manifest numbers and photo check', () => {
   assert.equal(isJpeg(Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(200)])), true);
   assert.equal(isJpeg(Buffer.from('<svg onload=alert(1)>'.repeat(20))), false);
   assert.equal(isJpeg({}), false);
+});
+
+test('pending: DRS = in the godown of the branch that has the parcel, POD = out for delivery', () => {
+  assert.deepEqual(pendingWhere('pod', null), { currentStatus: { in: ['OUT_FOR_DELIVERY'] } });
+  const drs = pendingWhere('drs', 2);
+  assert.deepEqual(drs.OR, [{ currentBranchId: 2 }, { currentBranchId: null, branchId: 2 }]);
+  // exactly the parcels that can go on a DRS
+  for (const currentStatus of ['BOOKED', 'INWARD', 'DELIVERY_FAILED', 'OUTWARD', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED']) {
+    assert.equal(drs.currentStatus.in.includes(currentStatus), whyNotReady({ ...b, currentStatus }, 1) === '', currentStatus);
+  }
 });

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { RoleGate } from '@/components/AuthProvider';
 import Icon from '@/components/Icon';
-import { OpsHead, ScanBox, useOpsBranch } from '@/components/OpsBits';
+import { OpsHead, ScanBox, linkDone, useOpsBranch } from '@/components/OpsBits';
 import { api, apiSWR, formatDateTime, formatINR } from '@/lib/api';
 import { smallJpeg } from '@/lib/photo';
 
@@ -23,6 +23,14 @@ export default function PodPage() {
     apiSWR(`/operations/out-for-delivery?branchId=${branchId}`, (d) => live && setData(d)).catch((e) => live && setMsg({ type: 'error', text: e.message }));
     return () => { live = false; };
   }, [branchId, reload]);
+
+  // "Upload POD" in the pending list: that docket is already open here
+  useEffect(() => {
+    const d = ops.asked.current && data?.dockets.find((x) => x.docketNumber === ops.asked.current);
+    if (!d) return;
+    linkDone(ops.asked);
+    setOpenId(d.id);
+  }, [data, ops.asked]);
 
   function scan(text) {
     const d = data?.dockets.find((x) => x.docketNumber.toLowerCase() === text.toLowerCase());
