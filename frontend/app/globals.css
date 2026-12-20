@@ -405,7 +405,7 @@ input.changed { border-color: #f79009; background: #fffaeb; }
 .shell-main { min-width: 0; }
 .shell-main .container { max-width: 1400px; padding: 22px 28px 48px; }
 
-@media (max-width: 1199px) {
+@media (max-width: 1259px) {
   .appbar-in { padding: 0 14px; min-height: 56px; flex-wrap: wrap; gap: 0; }
   .appbar .brand, .appbar .menu-btn { margin-block: 8px; }
   .appbar .menu-btn { display: grid; place-items: center; }

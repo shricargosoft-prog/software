@@ -11,6 +11,7 @@ import { partiesRouter } from './modules/parties/parties.routes.js';
 import { reportsRouter } from './modules/reports/reports.routes.js';
 import { operationsRouter } from './modules/operations/operations.routes.js';
 import { misRouter } from './modules/mis/mis.routes.js';
+import { acbRouter } from './modules/acb/acb.routes.js';
 import { expensesRouter } from './modules/expenses/expenses.routes.js';
 
 export const app = express();
@@ -69,6 +70,7 @@ app.use('/api/parties', requireRole('ADMIN', 'BRANCH', 'PARTY'), partiesRouter);
 app.use('/api/reports', requireRole('ADMIN', 'BRANCH'), reportsRouter); // branch: own branch only
 app.use('/api/expenses', requireRole('ADMIN', 'BRANCH'), expensesRouter);
 app.use('/api/mis', requireRole('ADMIN', 'BRANCH'), misRouter); // branch: own branch only
+app.use('/api/acb', requireRole('ADMIN', 'BRANCH'), acbRouter); // client bills; branch: own clients only
 app.use('/api/operations', requireRole('ADMIN', 'BRANCH'), operationsRouter); // outward, inward, DRS, POD
 // Future modules plug in here
 
