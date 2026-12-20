@@ -405,7 +405,7 @@ input.changed { border-color: #f79009; background: #fffaeb; }
 .shell-main { min-width: 0; }
 .shell-main .container { max-width: 1400px; padding: 22px 28px 48px; }
 
-@media (max-width: 1023px) {
+@media (max-width: 1199px) {
   .appbar-in { padding: 0 14px; min-height: 56px; flex-wrap: wrap; gap: 0; }
   .appbar .brand, .appbar .menu-btn { margin-block: 8px; }
   .appbar .menu-btn { display: grid; place-items: center; }
@@ -684,3 +684,39 @@ input.changed { border-color: #f79009; background: #fffaeb; }
 .email-chip button { width: 22px; height: 22px; border: 0; border-radius: 50%; background: none; color: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
 .email-chip button:hover { background: #d6e4fd; }
 .mail-results { list-style: none; margin: 0; padding: 0; font-size: 14px; display: grid; gap: 4px; overflow-wrap: anywhere; }
+
+/* ---------- Outward, inward, DRS, POD ---------- */
+.ops-branch { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.scan-row { display: flex; gap: 8px; max-width: 520px; }
+.scan-row input { min-width: 0; }
+.scan-row .secondary-btn { flex: none; margin: 0; }
+.ops-msg { margin: 12px 0 0; }
+.ops-msg + .table-scroll, .scan-row + .table-scroll, .field + .table-scroll { margin-top: 14px; }
+.ops-save { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin-top: 14px; }
+.ops-save .primary-btn { margin: 0; }
+.ops-waiting { max-height: 420px; overflow: auto; }
+.ops-manifest { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 14px; flex-wrap: wrap; font-size: 14px; }
+.ops-manifest h2, .ops-manifest + p { margin: 0 0 6px; }
+.data-table tr.row-missing td { background: #fff6f5; }
+.data-table tr.row-extra td { background: var(--warn-bg); }
+.pod-list { list-style: none; margin: 0; padding: 0; }
+.pod-list > li { padding: 12px 0; border-top: 1px solid #eaecf0; }
+.pod-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.pod-row > div { min-width: 0; overflow-wrap: anywhere; }
+.pod-row .tool-btn { flex: none; }
+.pod-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 18px; margin-top: 12px; padding: 14px; border-radius: 10px; background: #f9fafb; border: 1px solid #eaecf0; }
+.pod-form > div:not(.alert) { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.pod-form .alert { grid-column: 1 / -1; margin: 0; }
+.pod-form h3 { margin: 0; font-size: 15px; }
+.pod-form .field { width: 100%; }
+.pod-form img { max-width: 100%; max-height: 260px; border-radius: 8px; border: 1px solid #e4e7ec; }
+.pod-form .primary-btn, .pod-form .secondary-btn { margin: 0; }
+.pod-pick { display: inline-flex; align-items: center; gap: 6px; position: relative; cursor: pointer; }
+.pod-pick:focus-within { outline: 2px solid #9cc0f5; outline-offset: 2px; }
+.docket.manifest { max-width: 1000px; }
+.manifest .docket-table { margin-top: 14px; }
+.manifest .sign { width: 190px; height: 44px; }
+.manifest-signs { display: flex; justify-content: space-between; gap: 30px; margin-top: 60px; font-size: 13px; }
+.manifest-signs span { border-top: 1px solid #000; padding-top: 4px; min-width: 200px; }
+.manifest .docket-table th { width: auto; }
+.pod-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 14px; flex: none; font-size: 14px; }

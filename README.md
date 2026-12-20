@@ -95,6 +95,7 @@ All routes except `/api/auth/*`, `/api/public/*` and `/api/health` need login. `
 | POST | /api/users/:id/logout | admin: log a user out from all devices |
 | GET/POST/PATCH | /api/branches | admin: list, add, edit, disable branches |
 | GET | /api/public/track/:docket | public tracking: status history only (no names/amounts), rate-limited |
+| GET/POST | /api/operations/... | outward / inward / DRS / POD (branch: only parcels that are with it) |
 | GET | /api/settings | current settings (admin + branch) |
 | GET | /api/settings/admin | settings + last changed time (admin) |
 | PUT | /api/settings | change settings (admin) |

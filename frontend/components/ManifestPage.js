@@ -1,0 +1,166 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { RoleGate } from '@/components/AuthProvider';
+import Icon from '@/components/Icon';
+import { OpsHead, ScanBox, useOpsBranch } from '@/components/OpsBits';
+import { StatusChip } from '@/components/ReportBits';
+import { api, apiSWR, formatDateTime, formatINR, formatNumber } from '@/lib/api';
+
+const EMPTY = { toBranchId: '', personName: '', phone: '', vehicleNumber: '' };
+
+// Outward manifest (to another branch) and DRS (to a delivery person): scan dockets, save, print
+export default function ManifestPage({ type }) {
+  const isDrs = type === 'DRS';
+  const ops = useOpsBranch();
+  const { branchId, branches } = ops;
+  const [form, setForm] = useState(EMPTY);
+  const [list, setList] = useState([]); // scanned, newest first
+  const listRef = useRef(list);
+  listRef.current = list;
+  const [data, setData] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [reload, setReload] = useState(0);
+
+  useEffect(() => {
+    if (!branchId) return undefined;
+    let live = true;
+    apiSWR(`/operations/manifests?type=${type}&branchId=${branchId}`, (d) => live && setData(d)).catch((e) => live && setMsg({ type: 'error', text: e.message }));
+    return () => { live = false; };
+  }, [type, branchId, reload]);
+
+  function add(docket) {
+    setList((l) => (l.some((x) => x.id === docket.id) ? l : [docket, ...l]));
+  }
+  async function scan(text) {
+    const same = (d) => d.docketNumber.toLowerCase() === text.toLowerCase();
+    if (listRef.current.some(same)) return setMsg({ type: 'warn', text: `Docket ${text} is already in the list` });
+    const known = data?.ready.find(same);
+    try {
+      add(known || (await api(`/operations/ready?branchId=${branchId}&docket=${encodeURIComponent(text)}`)).docket);
+      setMsg(null);
+    } catch (e) {
+      setMsg({ type: 'error', text: e.message });
+    }
+  }
+
+  async function save() {
+    setSaving(true);
+    setMsg(null);
+    try {
+      const { manifest } = await api('/operations/manifests', { method: 'POST', body: JSON.stringify({ type, branchId, ...form, bookingIds: list.map((d) => d.id).reverse() }) });
+      setMsg({ type: 'success', text: `${manifest.number} saved with ${manifest.count} docket${manifest.count === 1 ? '' : 's'}.`, print: manifest.id });
+      setList([]);
+      setForm(EMPTY);
+    } catch (e) {
+      setMsg({ type: 'error', text: e.message });
+    } finally {
+      setSaving(false);
+      setReload((r) => r + 1);
+    }
+  }
+
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const others = branches.filter((b) => b.id !== branchId);
+  const waiting = (data?.ready || []).filter((d) => !list.some((x) => x.id === d.id));
+  const missing = isDrs ? !form.personName.trim() && 'Enter the delivery person name' : !form.toBranchId && 'Select the branch to send to';
+  const collect = list.reduce((s, d) => s + d.collect, 0);
+
+  const cells = (d) => (
+    <>
+      <td><b>{d.docketNumber}</b></td><td>{d.receiverName}</td><td>{d.destCity}, {d.destState}</td>
+      <td className="num">{d.boxes}</td><td className="num">{formatNumber(d.weight)}</td>
+      {isDrs && <td className="num">{d.collect ? formatINR(d.collect) : '—'}</td>}
+    </>
+  );
+  const heads = <><th>Docket</th><th>Receiver</th><th>To</th><th className="num">Boxes</th><th className="num">Weight (kg)</th>{isDrs && <th className="num">To Pay (collect)</th>}</>;
+
+  return (
+    <RoleGate roles={['ADMIN', 'BRANCH']}>
+      <OpsHead
+        {...ops}
+        setBranchId={(id) => { ops.setBranchId(id); setList([]); setData(null); setForm(EMPTY); setMsg(null); }}
+        title={isDrs ? 'DRS (Out for Delivery)' : 'Outward'}
+        sub={isDrs ? 'Give parcels to a delivery person. Saving changes their status to Out for Delivery.' : 'Send parcels to another branch. Saving changes their status to In Transit.'}
+      />
+      {ops.branchError && <div className="alert error">{ops.branchError}</div>}
+
+      <section className="card">
+        <div className="grid">
+          {!isDrs && (
+            <label className="field"><span>Send to branch *</span>
+              <select value={form.toBranchId} onChange={set('toBranchId')}>
+                <option value="">Select branch</option>
+                {others.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+              {branches.length > 0 && !others.length && <span className="field-error">There is no other branch yet. The admin can add one in Admin → Branches.</span>}
+            </label>
+          )}
+          <label className="field"><span>{isDrs ? 'Delivery person *' : 'Driver name'}</span><input type="text" maxLength={80} value={form.personName} onChange={set('personName')} /></label>
+          <label className="field"><span>Phone</span><input type="text" inputMode="tel" maxLength={30} value={form.phone} onChange={set('phone')} /></label>
+          <label className="field"><span>Vehicle number</span><input type="text" maxLength={30} value={form.vehicleNumber} onChange={set('vehicleNumber')} /></label>
+        </div>
+        <ScanBox onScan={scan} label="Scan docket" />
+        {msg && (
+          <div className={`alert ${msg.type} ops-msg`} role="status">
+            {msg.text}{msg.print && <> <a href={`/manifests/${msg.print}/print`} target="_blank" rel="noreferrer">Print {isDrs ? 'DRS' : 'manifest'}</a></>}
+          </div>
+        )}
+
+        {list.length > 0 && (
+          <>
+            <div className="table-scroll">
+              <table className="data-table">
+                <thead><tr>{heads}<th /></tr></thead>
+                <tbody>
+                  {list.map((d) => (
+                    <tr key={d.id}>{cells(d)}<td><button type="button" className="link-like danger" onClick={() => setList((l) => l.filter((x) => x.id !== d.id))}>Remove</button></td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="ops-save">
+              <span><b>{list.length}</b> docket{list.length === 1 ? '' : 's'} · <b>{list.reduce((s, d) => s + d.boxes, 0)}</b> boxes{isDrs && collect > 0 && <> · collect <b>{formatINR(collect)}</b></>}</span>
+              <button type="button" className="primary-btn auto" onClick={save} disabled={saving || Boolean(missing)}>{saving ? 'Saving…' : isDrs ? 'Save DRS' : 'Save Outward'}</button>
+              {missing && <span className="field-hint">{missing}</span>}
+            </div>
+          </>
+        )}
+      </section>
+
+      <section className="card">
+        <h2>In this godown ({waiting.length})</h2>
+        {!data && <p className="muted">Loading…</p>}
+        {data && !waiting.length && <p className="muted small">No parcels waiting here.</p>}
+        {waiting.length > 0 && (
+          <div className="table-scroll ops-waiting">
+            <table className="data-table">
+              <thead><tr>{heads}<th>Status</th><th /></tr></thead>
+              <tbody>{waiting.map((d) => <tr key={d.id}>{cells(d)}<td><StatusChip status={d.status} /></td><td><button type="button" className="link-like" aria-label={`Add ${d.docketNumber}`} onClick={() => { add(d); setMsg(null); }}>+ Add</button></td></tr>)}</tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {data?.manifests.length > 0 && (
+        <section className="card">
+          <h2>{isDrs ? 'Last DRS' : 'Last outward manifests'}</h2>
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead><tr><th>Number</th><th>Made on</th><th>{isDrs ? 'Delivery person' : 'To branch'}</th><th>Vehicle</th><th className="num">{isDrs ? 'Delivered' : 'Received'}</th><th /></tr></thead>
+              <tbody>
+                {data.manifests.map((m) => (
+                  <tr key={m.id}>
+                    <td><b>{m.number}</b></td><td>{formatDateTime(m.createdAt)}</td><td>{isDrs ? m.personName : m.toBranch?.name}</td><td>{m.vehicleNumber || '—'}</td>
+                    <td className="num">{m.done} / {m.count}</td><td><a href={`/manifests/${m.id}/print`} target="_blank" rel="noreferrer"><Icon name="download" size={14} /> Print</a></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+    </RoleGate>
+  );
+}

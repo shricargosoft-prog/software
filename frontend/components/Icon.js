@@ -22,6 +22,7 @@ const PATHS = {
   chevron: 'M6 9l6 6 6-6',
   up: 'M7 17 17 7M8 7h9v9',
   down: 'M7 7l10 10M17 8v9H8',
+  camera: 'M3 7h4l2-3h6l2 3h4v13H3zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
   report: 'M4 3h16v18H4zM4 9h16M4 15h16M10 3v18',
   mail: 'M3 5h18v14H3zM3 6l9 7 9-7',
   filter: 'M3 5h18M6 12h12M10 19h4',

@@ -145,7 +145,7 @@ export default function MisReportPage() {
                         <td className="num">{formatNumber(r.weight)}</td>
                         <td className="nowrap">{formatDate(r.edd)}</td>
                         <td className="nowrap">{formatDate(r.add)}</td>
-                        <td><StatusChip status={r.status} /></td>
+                        <td><StatusChip status={r.status} />{r.hasPod && <> <a href={`/api/operations/pod/${r.id}`} target="_blank" rel="noreferrer">POD</a></>}</td>
                       </tr>
                     ))}
                   </tbody>

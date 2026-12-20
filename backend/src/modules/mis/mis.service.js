@@ -28,6 +28,7 @@ const select = {
   expectedDeliveryDate: true, currentStatus: true,
   branch: { select: { city: true } },
   party: { select: { id: true, name: true } },
+  pod: { select: { bookingId: true } },
   trackingEvents: { where: { status: 'DELIVERED' }, orderBy: { createdAt: 'desc' }, take: 1, select: { createdAt: true } },
 };
 
@@ -50,6 +51,7 @@ export function toRow(b, serial, settings) {
     edd: isoDate(edd),
     add: delivered ? todayIST(delivered) : null, // the date in India
     status: b.currentStatus,
+    hasPod: Boolean(b.pod),
   };
 }
 

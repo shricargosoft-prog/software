@@ -9,6 +9,7 @@ import { usersRouter } from './modules/users/users.routes.js';
 import { publicTrackingRouter } from './modules/tracking/tracking.routes.js';
 import { partiesRouter } from './modules/parties/parties.routes.js';
 import { reportsRouter } from './modules/reports/reports.routes.js';
+import { operationsRouter } from './modules/operations/operations.routes.js';
 import { misRouter } from './modules/mis/mis.routes.js';
 import { expensesRouter } from './modules/expenses/expenses.routes.js';
 
@@ -68,7 +69,8 @@ app.use('/api/parties', requireRole('ADMIN', 'BRANCH', 'PARTY'), partiesRouter);
 app.use('/api/reports', requireRole('ADMIN', 'BRANCH'), reportsRouter); // branch: own branch only
 app.use('/api/expenses', requireRole('ADMIN', 'BRANCH'), expensesRouter);
 app.use('/api/mis', requireRole('ADMIN', 'BRANCH'), misRouter); // branch: own branch only
-// Future modules plug in here, e.g. app.use('/api/manifests', requireRole('ADMIN', 'BRANCH'), manifestsRouter);
+app.use('/api/operations', requireRole('ADMIN', 'BRANCH'), operationsRouter); // outward, inward, DRS, POD
+// Future modules plug in here
 
 app.use((_req, res) => res.status(404).json({ error: 'Not found' }));
 

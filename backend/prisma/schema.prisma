@@ -31,11 +31,11 @@ enum GstType {
 }
 
 model Booking {
-  id           Int         @id @default(autoincrement())
-  bookingType  BookingType @default(CASH) @map("booking_type")
-  docketNumber String      @unique @map("docket_number")
-  bookingDate  DateTime    @map("booking_date") @db.Date
-  expectedDeliveryDate DateTime? @map("expected_delivery_date") @db.Date // EDD, from the days in Settings
+  id                   Int         @id @default(autoincrement())
+  bookingType          BookingType @default(CASH) @map("booking_type")
+  docketNumber         String      @unique @map("docket_number")
+  bookingDate          DateTime    @map("booking_date") @db.Date
+  expectedDeliveryDate DateTime?   @map("expected_delivery_date") @db.Date // EDD, from the days in Settings
 
   originState String @map("origin_state") // branch state at the time of booking
   destState   String @map("dest_state")
@@ -83,12 +83,17 @@ model Booking {
   currentStatus  TrackingStatus  @default(BOOKED) @map("current_status")
   trackingEvents TrackingEvent[]
 
-  createdById Int?    @map("created_by_id")
-  createdBy   User?   @relation(fields: [createdById], references: [id])
-  branchId    Int?    @map("branch_id") // booking branch (its state decides CGST+SGST vs IGST)
-  branch      Branch? @relation(fields: [branchId], references: [id])
-  partyId     Int?    @map("party_id") // ACCOUNT booking: the client billed for it
-  party       Party?  @relation(fields: [partyId], references: [id])
+  createdById     Int?           @map("created_by_id")
+  createdBy       User?          @relation(fields: [createdById], references: [id])
+  branchId        Int?           @map("branch_id") // booking branch (its state decides CGST+SGST vs IGST)
+  branch          Branch?        @relation(fields: [branchId], references: [id])
+  // Branch that has the parcel now (or sent it last). Empty = still at the booking branch.
+  currentBranchId Int?           @map("current_branch_id")
+  currentBranch   Branch?        @relation("CurrentBranch", fields: [currentBranchId], references: [id])
+  manifestItems   ManifestItem[]
+  pod             Pod?
+  partyId         Int?           @map("party_id") // ACCOUNT booking: the client billed for it
+  party           Party?         @relation(fields: [partyId], references: [id])
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -96,6 +101,7 @@ model Booking {
   @@index([bookingDate])
   @@index([branchId, bookingDate])
   @@index([partyId, bookingDate])
+  @@index([currentBranchId, currentStatus])
   @@map("bookings")
 }
 
@@ -151,6 +157,60 @@ model TrackingEvent {
   @@map("tracking_events")
 }
 
+// ================= Manifests, delivery, POD =================
+
+enum ManifestType {
+  OUTWARD // parcels sent to another branch; that branch scans them in (inward)
+  DRS // delivery run sheet: parcels given to a delivery person
+}
+
+model Manifest {
+  id            Int          @id @default(autoincrement())
+  type          ManifestType
+  branchId      Int          @map("branch_id") // made by
+  branch        Branch       @relation("SentFrom", fields: [branchId], references: [id])
+  toBranchId    Int?         @map("to_branch_id") // OUTWARD only
+  toBranch      Branch?      @relation("SentTo", fields: [toBranchId], references: [id])
+  personName    String?      @map("person_name") // driver / delivery person
+  phone         String?
+  vehicleNumber String?      @map("vehicle_number")
+  createdById   Int?         @map("created_by_id")
+  createdAt     DateTime     @default(now()) @map("created_at")
+
+  items ManifestItem[]
+
+  @@index([branchId, type])
+  @@index([toBranchId])
+  @@map("manifests")
+}
+
+model ManifestItem {
+  id               Int       @id @default(autoincrement())
+  manifestId       Int       @map("manifest_id")
+  manifest         Manifest  @relation(fields: [manifestId], references: [id], onDelete: Cascade)
+  bookingId        Int       @map("booking_id")
+  booking          Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  receivedAt       DateTime? @map("received_at") // OUTWARD: when a branch scanned it in
+  receivedBranchId Int?      @map("received_branch_id") // not the manifest's branch = went to the wrong place (extra)
+
+  @@unique([manifestId, bookingId])
+  @@index([bookingId])
+  @@index([receivedBranchId])
+  @@map("manifest_items")
+}
+
+// Proof of delivery photo (small JPEG, made smaller in the browser)
+model Pod {
+  bookingId   Int      @id @map("booking_id")
+  booking     Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  image       Bytes
+  receivedBy  String?  @map("received_by")
+  createdById Int?     @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("pods")
+}
+
 // ================= Login / Users =================
 
 enum Role {
@@ -177,6 +237,10 @@ model Branch {
   parties  Party[]
   bookings Booking[]
   expenses Expense[]
+
+  parcelsHere     Booking[]  @relation("CurrentBranch")
+  manifestsSent   Manifest[] @relation("SentFrom")
+  manifestsComing Manifest[] @relation("SentTo")
 
   @@map("branches")
 }

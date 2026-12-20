@@ -18,6 +18,16 @@ const BOOKINGS = {
     ['/bookings', 'Booking History', 'history'],
   ],
 };
+const OPERATIONS = {
+  label: 'Operations',
+  icon: 'track',
+  items: [
+    ['/outward', 'Outward', 'up'],
+    ['/inward', 'Inward', 'down'],
+    ['/drs', 'DRS (Out for Delivery)', 'track'],
+    ['/pod', 'POD Upload', 'camera'],
+  ],
+};
 const MIS = { label: 'MIS Report', href: '/mis-report', icon: 'report' };
 const MONEY = {
   label: 'Clients & money',
@@ -38,8 +48,8 @@ const ADMIN = {
   ],
 };
 const NAV = {
-  ADMIN: [DASHBOARD, BOOKINGS, MIS, MONEY, ADMIN],
-  BRANCH: [DASHBOARD, BOOKINGS, MIS, MONEY],
+  ADMIN: [DASHBOARD, BOOKINGS, OPERATIONS, MIS, MONEY, ADMIN],
+  BRANCH: [DASHBOARD, BOOKINGS, OPERATIONS, MIS, MONEY],
   PARTY: [{ label: 'My Shipments', href: '/party', icon: 'box' }],
 };
 
