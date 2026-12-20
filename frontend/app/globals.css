@@ -839,6 +839,7 @@ input.changed { border-color: #f79009; background: #fffaeb; }
 .ledger-save .tool-btn { margin: 0; }
 .ledger .seg { margin-bottom: 14px; }
 .ledger-head { display: none; }
+.ledger-acts { display: inline-flex; gap: 16px; }
 .ledger-table td:first-child, .ledger-table .num { white-space: nowrap; }
 @media screen and (max-width: 520px) { .ledger-stats { grid-template-columns: 1fr 1fr; } .ledger-stats .stat-value { font-size: 16px; } }
 @media print {

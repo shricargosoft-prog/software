@@ -309,12 +309,13 @@ model User {
   createdAt         DateTime @default(now()) @map("created_at")
   updatedAt         DateTime @updatedAt @map("updated_at")
 
-  sessions  Session[]
-  passkeys  Passkey[]
-  resetOtps PasswordResetOtp[]
-  bookings  Booking[]
-  expenses  Expense[]
-  ledger    LedgerEntry[]
+  sessions    Session[]
+  passkeys    Passkey[]
+  resetOtps   PasswordResetOtp[]
+  bookings    Booking[]
+  expenses    Expense[]
+  ledger      LedgerEntry[]
+  ledgerEdits LedgerEntry[]      @relation("LedgerEditedBy")
 
   @@map("users")
 }
@@ -381,18 +382,22 @@ model PasswordResetOtp {
 
 // Typed lines of a client's ledger: payments, TDS, old balance... (its bills come from the bookings, never saved here)
 model LedgerEntry {
-  id          Int      @id @default(autoincrement())
-  partyId     Int      @map("party_id")
-  party       Party    @relation(fields: [partyId], references: [id])
-  entryDate   DateTime @map("entry_date") @db.Date
+  id          Int       @id @default(autoincrement())
+  partyId     Int       @map("party_id")
+  party       Party     @relation(fields: [partyId], references: [id])
+  entryDate   DateTime  @map("entry_date") @db.Date
   kind        String // KINDS in ledger.service.js; it decides debit or credit
-  amount      Decimal  @db.Decimal(12, 2) // always more than 0
+  amount      Decimal   @db.Decimal(12, 2) // always more than 0
   mode        String? // PAYMENT only: UPI, Cash, Cheque...
   reference   String? // UTR / cheque number
-  note        String?
-  createdById Int?     @map("created_by_id")
-  createdBy   User?    @relation(fields: [createdById], references: [id])
-  createdAt   DateTime @default(now()) @map("created_at")
+  note        String? // TDS: the reason, always filled
+  billNumber  String?   @map("bill_number") // bill it is paid against (typed or chosen; empty = on account)
+  createdById Int?      @map("created_by_id")
+  createdBy   User?     @relation(fields: [createdById], references: [id])
+  createdAt   DateTime  @default(now()) @map("created_at")
+  editedById  Int?      @map("edited_by_id")
+  editedBy    User?     @relation("LedgerEditedBy", fields: [editedById], references: [id])
+  editedAt    DateTime? @map("edited_at")
 
   @@index([partyId, entryDate])
   @@map("ledger_entries")

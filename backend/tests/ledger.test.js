@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildLedger, validateEntry } from '../src/modules/ledger/ledger.service.js';
+import { buildLedger, entryLines, openBills, validateEntry } from '../src/modules/ledger/ledger.service.js';
 
 const d = (s) => new Date(`${s}T00:00:00Z`);
 const bookings = [
@@ -47,5 +47,27 @@ test('ledger entry checks', () => {
   assert.deepEqual(bad({ entryDate: '2026-12-21' }), ['entryDate']);
   assert.deepEqual(bad({ mode: '' }), ['mode']);
   assert.deepEqual(bad({ kind: 'toString' }), ['kind']);
-  assert.deepEqual(bad({ kind: 'TDS', mode: '' }), []);
+  assert.deepEqual(bad({ kind: 'TDS', mode: '' }), ['note']); // TDS needs a reason
+  assert.deepEqual(bad({ kind: 'TDS', note: '   ' }), ['note']);
+  assert.deepEqual(bad({ kind: 'TDS', mode: '', note: '194C' }), []);
+});
+
+test('payment with TDS: two lines, the reason is a must', () => {
+  const pay = { kind: 'PAYMENT', entryDate: '2026-12-20', amount: '98', mode: 'UPI', billNumber: 'B1' };
+  assert.equal(entryLines(pay, '2026-12-20').lines.length, 1);
+  assert.deepEqual(Object.keys(entryLines({ ...pay, tdsAmount: '2' }, '2026-12-20').fields), ['tdsReason']);
+  assert.deepEqual(Object.keys(entryLines({ ...pay, tdsAmount: '0', tdsReason: 'x' }, '2026-12-20').fields), ['tdsAmount']);
+  const { fields, lines } = entryLines({ ...pay, tdsAmount: '2', tdsReason: '194C 2%' }, '2026-12-20');
+  assert.deepEqual(fields, {});
+  assert.deepEqual(lines.map((l) => [l.kind, l.amount, l.billNumber, l.note]), [['PAYMENT', 98, 'B1', null], ['TDS', 2, 'B1', '194C 2%']]);
+});
+
+test('bills to choose from: what is left on each month', () => {
+  const days = bookings.map((b) => ({ bookingDate: b.bookingDate, _sum: { grandTotal: b.grandTotal } }));
+  const pay = (billNumber, amount, kind = 'PAYMENT') => ({ billNumber, kind, _sum: { amount } });
+  const bills = openBills(4, days, [pay('ACB-004-261101-261130', '100'), pay('ACB-004-261101-261115', '0.30', 'TDS'), pay('ACB-005-261101-261130', '9'), pay('own no. 7', '9'), pay('ACB-004-261101-261220', '9')], '2026-12-20');
+  assert.deepEqual(bills, [
+    { month: '2026-12', number: 'ACB-004-261201-261220', amount: 50, left: 50 },
+    { month: '2026-11', number: 'ACB-004-261101-261130', amount: 300.3, left: 200 },
+  ]);
 });

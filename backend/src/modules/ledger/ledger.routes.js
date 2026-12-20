@@ -2,7 +2,7 @@
 import { Router } from 'express';
 import { scopeBranchId } from '../../lib/period.js';
 import { requireRole } from '../auth/session.js';
-import { addEntry, clientLedger, deleteEntry, LedgerError, ledgerExcel, ledgerList } from './ledger.service.js';
+import { addEntry, clientBills, clientLedger, deleteEntry, editEntry, LedgerError, ledgerExcel, ledgerList } from './ledger.service.js';
 
 export const ledgerRouter = Router();
 
@@ -29,8 +29,13 @@ ledgerRouter.get('/:partyId/excel', handle(async (req, res) => {
   res.send(await ledgerExcel(ledger));
 }));
 
-// POST /api/ledger/:partyId  { kind, entryDate, amount, mode, reference, note }
-ledgerRouter.post('/:partyId', handle(async (req, res) => res.status(201).json({ entry: await addEntry(Number(req.params.partyId), req.body || {}, req.user) })));
+// GET /api/ledger/:partyId/bills  ->  monthly bills to choose from when a payment is typed
+ledgerRouter.get('/:partyId/bills', handle(async (req, res) => res.json({ bills: await clientBills(Number(req.params.partyId), req.user) })));
+
+// POST /api/ledger/:partyId  { kind, entryDate, amount, mode, reference, note, billNumber, tdsAmount, tdsReason }
+ledgerRouter.post('/:partyId', handle(async (req, res) => res.status(201).json({ entries: await addEntry(Number(req.params.partyId), req.body || {}, req.user) })));
+
+ledgerRouter.patch('/entries/:id', handle(async (req, res) => res.json({ entries: [await editEntry(Number(req.params.id), req.body || {}, req.user)] })));
 
 ledgerRouter.delete('/entries/:id', requireRole('ADMIN'), handle(async (req, res) => {
   await deleteEntry(Number(req.params.id));

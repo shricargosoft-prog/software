@@ -57,8 +57,10 @@ export function buildLedger({ partyId, opening, bookings, entries, from, to, vie
     ...entries.map((e) => {
       const value = signed(e.kind, e.amount);
       return {
-        key: `e${e.id}`, entryId: e.id, date: isoDate(e.entryDate), text: [KINDS[e.kind]?.label || e.kind, e.mode].filter(Boolean).join(' · '),
-        number: e.reference || '', note: e.note || '', by: e.createdBy?.name || '', debit: Math.max(value, 0), credit: Math.max(-value, 0),
+        key: `e${e.id}`, date: isoDate(e.entryDate), text: [KINDS[e.kind]?.label || e.kind, e.mode].filter(Boolean).join(' · '),
+        number: e.reference || '', note: e.note || '', billNumber: e.billNumber || '', by: e.createdBy?.name || '', editedBy: e.editedBy?.name || '',
+        entry: { id: e.id, kind: e.kind, entryDate: isoDate(e.entryDate), amount: num(e.amount), mode: e.mode || '', reference: e.reference || '', note: e.note || '', billNumber: e.billNumber || '' },
+        debit: Math.max(value, 0), credit: Math.max(-value, 0),
       };
     }),
   ].sort((a, b) => a.date.localeCompare(b.date)); // same day: bills first, then payments (sort is stable)
@@ -100,12 +102,44 @@ export async function clientLedger(partyId, { from, to, view }, user) {
       take: MAX_DOCKETS + 1,
       select: { id: true, docketNumber: true, bookingDate: true, destCity: true, grandTotal: true },
     }),
-    prisma.ledgerEntry.findMany({ where: { partyId, entryDate: { gte: a, lte: b } }, orderBy: [{ entryDate: 'asc' }, { id: 'asc' }], include: { createdBy: { select: { name: true } } } }),
+    prisma.ledgerEntry.findMany({ where: { partyId, entryDate: { gte: a, lte: b } }, orderBy: [{ entryDate: 'asc' }, { id: 'asc' }], include: { createdBy: { select: { name: true } }, editedBy: { select: { name: true } } } }),
   ]);
   if (bookings.length > MAX_DOCKETS) throw new LedgerError(`More than ${MAX_DOCKETS} dockets in these dates. Choose a shorter date range.`);
   const opening = paise(billsBefore._sum.grandTotal) + entriesBefore.reduce((s, e) => s + signed(e.kind, e._sum.amount), 0);
   const shownAs = view === 'dockets' ? 'dockets' : 'bills';
   return { party, from, to, view: shownAs, ...buildLedger({ partyId, opening, bookings, entries, from, to, view: shownAs }) };
+}
+
+// Monthly bills of a client to choose from, newest first. left = not yet paid by lines written against a bill of that month.
+export function openBills(partyId, days, credits, today) {
+  const months = new Map();
+  for (const d of days) {
+    const month = isoDate(d.bookingDate).slice(0, 7);
+    months.set(month, (months.get(month) || 0) + paise(d._sum.grandTotal));
+  }
+  const paid = new Map();
+  for (const c of credits) {
+    // ACB-<client>-YYMMDD-YYMMDD with both dates in one month; any other typed number is not counted on a bill here
+    const m = /^ACB-0*(\d+)-(\d{4})\d{2}-(\d{4})\d{2}$/i.exec(c.billNumber || '');
+    if (!m || Number(m[1]) !== partyId || m[2] !== m[3]) continue;
+    const month = `20${m[2].slice(0, 2)}-${m[2].slice(2)}`;
+    paid.set(month, (paid.get(month) || 0) - signed(c.kind, c._sum.amount));
+  }
+  return [...months].sort(([a], [b]) => b.localeCompare(a)).map(([month, total]) => ({
+    month,
+    number: billNumber(partyId, `${month}-01`, month === today.slice(0, 7) ? today : lastDay(month)),
+    amount: total / 100,
+    left: (total - (paid.get(month) || 0)) / 100,
+  }));
+}
+
+export async function clientBills(partyId, user) {
+  const party = await ledgerParty(partyId, user);
+  const [days, credits] = await Promise.all([
+    prisma.booking.groupBy({ by: ['bookingDate'], where: { ...billed, partyId: party.id }, _sum: { grandTotal: true } }),
+    prisma.ledgerEntry.groupBy({ by: ['billNumber', 'kind'], where: { partyId: party.id, billNumber: { not: null } }, _sum: { amount: true } }),
+  ]);
+  return openBills(party.id, days, credits, todayIST());
 }
 
 // Every client with its balance till now
@@ -151,16 +185,42 @@ export function validateEntry(body, today = todayIST()) {
   else if (amount >= 1e10) fields.amount = 'Amount is too large';
   const mode = kind === 'PAYMENT' ? String(body.mode ?? '') : null;
   if (mode !== null && !MODES.includes(mode)) fields.mode = 'Select how it was paid';
-  const data = { kind, entryDate, amount, mode, reference: text('reference', 60), note: text('note', 200) };
+  const billNo = text('billNumber', 60);
+  const data = { kind, entryDate, amount, mode, reference: text('reference', 60), note: text('note', 200), billNumber: KINDS[kind]?.side === 'credit' ? billNo : null };
+  if (kind === 'TDS' && !data.note && !fields.note) fields.note = 'Write why TDS is deducted';
   return { fields, data };
 }
 
+// A new payment can come with TDS cut by the client: that becomes a TDS line of its own (same date and bill)
+export function entryLines(body, today) {
+  const { fields, data } = validateEntry(body, today);
+  const lines = [data];
+  if (data.kind === 'PAYMENT' && String(body.tdsAmount ?? '').trim()) {
+    const tds = validateEntry({ kind: 'TDS', entryDate: body.entryDate, amount: body.tdsAmount, note: body.tdsReason, billNumber: body.billNumber }, today);
+    if (tds.fields.amount) fields.tdsAmount = tds.fields.amount;
+    if (tds.fields.note) fields.tdsReason = tds.fields.note;
+    lines.push(tds.data);
+  }
+  return { fields, lines };
+}
+
+const brief = (e) => ({ id: e.id, kind: e.kind, label: KINDS[e.kind].label, amount: num(e.amount), entryDate: isoDate(e.entryDate) });
+
 export async function addEntry(partyId, body, user) {
   const party = await ledgerParty(partyId, user);
+  const { fields, lines } = entryLines(body);
+  if (Object.keys(fields).length) throw new LedgerError(Object.values(fields)[0], 400, fields);
+  const saved = await prisma.$transaction(lines.map((data) => prisma.ledgerEntry.create({ data: { ...data, partyId: party.id, createdById: user.id } })));
+  return saved.map(brief);
+}
+
+// Admin: every line, branch login: lines of its own clients
+export async function editEntry(id, body, user) {
+  const entry = Number.isInteger(id) ? await prisma.ledgerEntry.findUnique({ where: { id }, select: { id: true, party: { select: { branchId: true } } } }) : null;
+  if (!entry || (user.role === 'BRANCH' && entry.party.branchId !== user.branch?.id)) throw new LedgerError('Entry not found', 404);
   const { fields, data } = validateEntry(body);
   if (Object.keys(fields).length) throw new LedgerError(Object.values(fields)[0], 400, fields);
-  const entry = await prisma.ledgerEntry.create({ data: { ...data, partyId: party.id, createdById: user.id } });
-  return { id: entry.id, kind: entry.kind, label: KINDS[entry.kind].label, amount: num(entry.amount), entryDate: isoDate(entry.entryDate) };
+  return brief(await prisma.ledgerEntry.update({ where: { id: entry.id }, data: { ...data, editedById: user.id, editedAt: new Date() } }));
 }
 
 export async function deleteEntry(id) {
@@ -182,16 +242,16 @@ export function ledgerExcel(l) {
   return writeExcelFile([{
     sheet: 'Ledger',
     orientation: 'landscape',
-    columns: [14, 34, 30, 30, 15, 15, 16, 6].map((width) => ({ width })),
+    columns: [14, 34, 30, 30, 30, 15, 15, 16, 6].map((width) => ({ width })),
     data: [
       [s(COMPANY.name, bold)],
       [s(`Ledger of ${l.party.name}`, bold)],
       [s(`${l.from.split('-').reverse().join('-')} to ${l.to.split('-').reverse().join('-')}`)],
       [],
-      ['Date', 'Particulars', 'Bill / Ref. No.', 'Note', 'Debit', 'Credit', 'Balance', ''].map((h) => s(h, head)),
-      [day(l.from), s('Opening balance', t), s('', t), s('', t), s('', t), s('', t), ...balance(l.opening)],
-      ...l.rows.map((r) => [day(r.date), s(r.text, t), s(r.number, t), s(r.note, t), blank(r.debit), blank(r.credit), ...balance(r.balance)]),
-      [day(l.to), s('Closing balance', head), s('', head), s('', head), money(l.debit, head), money(l.credit, head), ...balance(l.closing, head)],
+      ['Date', 'Particulars', 'Bill / Ref. No.', 'Against Bill', 'Note', 'Debit', 'Credit', 'Balance', ''].map((h) => s(h, head)),
+      [day(l.from), s('Opening balance', t), s('', t), s('', t), s('', t), s('', t), s('', t), ...balance(l.opening)],
+      ...l.rows.map((r) => [day(r.date), s(r.text, t), s(r.number, t), s(r.billNumber, t), s(r.note, t), blank(r.debit), blank(r.credit), ...balance(r.balance)]),
+      [day(l.to), s('Closing balance', head), s('', head), s('', head), s('', head), money(l.debit, head), money(l.credit, head), ...balance(l.closing, head)],
     ],
   }]).toBuffer();
 }
