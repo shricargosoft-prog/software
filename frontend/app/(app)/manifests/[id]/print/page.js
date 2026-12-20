@@ -3,6 +3,7 @@
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api, formatDateTime, formatINR, formatNumber } from '@/lib/api';
+import PrintBar from '@/components/PrintBar';
 import { COMPANY } from '@/lib/company';
 
 // Printed outward manifest, or DRS with a signature column
@@ -20,7 +21,7 @@ export default function PrintManifest() {
   const sum = (k) => m.items.reduce((s, i) => s + i[k], 0);
   return (
     <div className="docket manifest">
-      <div className="no-print docket-actions"><button type="button" className="primary-btn" onClick={() => window.print()} autoFocus>Print</button></div>
+      <PrintBar />
       <div className="docket-head">
         <div>
           <h1>{COMPANY.name}</h1>

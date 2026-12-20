@@ -1,4 +1,6 @@
 import { COMPANY } from '@/lib/company';
+import AppMode from '@/components/AppMode';
+import { INSTALL_SCRIPT } from '@/lib/install-script';
 import TabSessionListener from '@/components/TabSessionListener';
 import './globals.css';
 
@@ -19,7 +21,9 @@ export default function RootLayout({ children }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <body>
+        <script dangerouslySetInnerHTML={{ __html: INSTALL_SCRIPT }} />
         <TabSessionListener />
+        <AppMode />
         {children}
       </body>
     </html>

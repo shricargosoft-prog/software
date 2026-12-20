@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { api, formatINR, formatKg } from '@/lib/api';
+import PrintBar from '@/components/PrintBar';
 import { COMPANY } from '@/lib/company';
 
 function formatDate(iso) {
@@ -28,9 +29,7 @@ export default function PrintDocket() {
   const b = booking;
   return (
     <div className="docket">
-      <div className="no-print docket-actions">
-        <button type="button" className="primary-btn" onClick={() => window.print()} autoFocus>Print</button>
-      </div>
+      <PrintBar />
 
       <div className="docket-head">
         <div>

@@ -1,12 +1,15 @@
 import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { Zalando_Sans } from 'next/font/google';
+import InstallCard from '@/components/InstallApp';
 import SiteHeader from '@/components/site/SiteHeader';
 import { COMPANY } from '@/lib/company';
 import './site.css';
 
 // Zalando Sans (variable weight + width): heavy for the big headings, regular for body text
 const zalando = Zalando_Sans({ subsets: ['latin'], axes: ['wdth'], display: 'swap', variable: '--font-sx' });
+
+export const viewport = { themeColor: '#121213' };
 
 // Website shell (no login needed): floating header, page, footer with a giant wordmark
 export default async function PublicLayout({ children }) {
@@ -54,6 +57,7 @@ export default async function PublicLayout({ children }) {
           <span>{COMPANY.hubCity}, {COMPANY.hubState} · India</span>
         </div>
       </footer>
+      <InstallCard />
     </div>
   );
 }

@@ -3,7 +3,7 @@
 import { NextResponse } from 'next/server';
 
 // Website pages anyone can open
-const PUBLIC_PATHS = ['/', '/login', '/forgot-password'];
+const PUBLIC_PATHS = ['/', '/start', '/login', '/forgot-password'];
 const PUBLIC_PREFIXES = ['/track/', '/login/'];
 
 export function proxy(request) {

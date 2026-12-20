@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import Icon from '@/components/Icon';
+import { InstallButton } from '@/components/InstallApp';
 import Logo from '@/components/Logo';
 import { ROLE_LABEL, homeFor } from '@/lib/roles';
 
@@ -170,6 +171,7 @@ export default function TopNav({ user, onLogout }) {
               <div className="appnav-drop">
                 <div className="appnav-login">{ROLE_LABEL[user.role]} login · {user.username}</div>
                 {link(['/account', 'My Account', 'user'], 'appnav-item')}
+                <InstallButton className="appnav-item"><Icon name="download" /> <span>Install app</span></InstallButton>
                 <button type="button" className="appnav-item" onClick={onLogout}><Icon name="logout" /> <span>Logout</span></button>
               </div>
             </div>

@@ -9,9 +9,10 @@ import { LOGIN_TYPES, homeFor } from '@/lib/roles';
 import { markTabLoggedIn, rememberMe } from '@/lib/tab-session';
 
 // After login go back to the page the user wanted (only paths on this site), else their home page
-function goNext(me) {
+function goNext(me, type) {
   const role = me.user.role;
   markTabLoggedIn(); // login stays while this tab is open (survives refresh, not closing the tab)
+  try { localStorage.setItem('sec_type', type); } catch {} // the installed app opens on this login (app/start)
   rememberMe(me);    // the app opens without waiting for another /auth/me call
   const next = new URLSearchParams(window.location.search).get('next');
   window.location.href = next && next.startsWith('/') && !next.startsWith('//') ? next : homeFor(role);
@@ -45,7 +46,7 @@ export default function LoginForm() {
     setError('');
     try {
       const r = await api('/auth/login', { method: 'POST', body: JSON.stringify({ loginId, password, loginAs: t.role }) });
-      goNext(r);
+      goNext(r, type);
     } catch (err) {
       setError(err.message);
       setBusy(false);
@@ -58,7 +59,7 @@ export default function LoginForm() {
     setError('');
     try {
       const r = await loginWithPasskey(t.role);
-      goNext(r);
+      goNext(r, type);
     } catch (err) {
       setError(passkeyErrorMessage(err));
       setBusy(false);
