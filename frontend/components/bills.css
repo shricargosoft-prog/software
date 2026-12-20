@@ -45,11 +45,11 @@
 .b-meta { display: grid; grid-template-columns: auto auto; gap: 2px 12px; margin: 0; flex: none; align-content: start; }
 .b-meta dt { color: #555; }
 .b-meta dd { margin: 0; font-weight: 700; }
-.b-items { width: 100%; border-collapse: collapse; margin: 14px 0; }
-.b-items th { text-align: left; font-size: 11.5px; white-space: nowrap; }
-.b-items th, .b-items td { padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.b-items { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 10px; font-family: Arial, Helvetica, sans-serif; }
+.b-items th { text-align: left; white-space: nowrap; }
+.b-items th, .b-items td { padding: 5px 3px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .b-items tr, .b-list > div { break-inside: avoid; }
-.b-items .sum td { font-weight: 700; border-top: 1.5px solid var(--accent); }
+.b-items .sum td { font-weight: 700; font-size: 9.2px; border-top: 1.5px solid var(--accent); }
 .bill .more, .b-items .more td { text-align: center; color: #555; font-style: italic; }
 .b-totals { border-collapse: collapse; min-width: 290px; }
 .b-totals td { padding: 4px 6px; border-bottom: 1px solid var(--line); }
@@ -59,7 +59,10 @@
 .b-words { font-weight: 700; max-width: 340px; }
 .b-words .b-label { font-weight: 400; }
 .b-bank { margin-top: 12px; }
-.b-sign { display: flex; flex-direction: column; align-items: flex-end; gap: 46px; margin-top: 26px; }
+.b-sign { display: flex; justify-content: space-between; gap: 40px; margin-top: 26px; }
+.b-sign > div { flex: 0 1 300px; display: flex; flex-direction: column; justify-content: space-between; gap: 56px; }
+.b-sign > div:last-child { text-align: right; }
+.b-sign span:last-child { border-top: 1px solid #111; padding-top: 4px; }
 .b-tiles { display: flex; margin-bottom: 18px; }
 .b-tiles > div { flex: 1; padding: 12px 14px; }
 .b-tiles span { display: block; font-size: 11px; }
@@ -91,7 +94,6 @@
 .b-corporate .b-tiles { background: #174a96; color: #fff; }
 .b-corporate .b-tiles > div + div { border-left: 1px solid #4a73b3; }
 .b-corporate .b-tiles > div:first-child { flex: 1.6; }
-.b-corporate .b-items { font-size: 11.5px; }
 .b-corporate .b-items th { color: #174a96; border-bottom: 2px solid #174a96; }
 .b-corporate .b-items tbody tr:nth-child(even):not(.sum) td { background: #f3f6fb; }
 
@@ -101,14 +103,15 @@
 .b-simple .b-two > div { flex: 1; }
 .b-simple .b-company, .b-simple .b-party { font-size: 13px; }
 .b-simple .b-items th { font-weight: 400; color: #666; }
-.b-simple .b-items th, .b-simple .b-items td { padding: 8px 0 8px 10px; }
+.b-simple .b-items th, .b-simple .b-items td { padding: 8px 0 8px 7px; }
 .b-simple .b-items th:first-child, .b-simple .b-items td:first-child { padding-left: 0; }
 
 .b-detailed { --line: #9aa3af; padding: 30px; }
 .b-detailed .b-title { font-size: 15px; background: #e8eaee; padding: 6px 10px; margin-bottom: 12px; }
-.b-detailed .b-items { font-size: 10px; }
-.b-detailed .b-items th { font-size: 10px; background: #e8eaee; }
-.b-detailed .b-items th, .b-detailed .b-items td { border: 1px solid var(--line); padding: 4px 3px; }
+.b-detailed .b-items { font-size: 9.2px; }
+.b-detailed .b-items .sum td { font-size: 8.6px; }
+.b-detailed .b-items th { background: #e8eaee; }
+.b-detailed .b-items th, .b-detailed .b-items td { border: 1px solid var(--line); padding: 4px 2px; }
 
 .b-states { --accent: #0b6b4f; --line: #d3e2dc; }
 .b-states .b-title, .b-states .b-company { color: #0b6b4f; }
@@ -134,14 +137,15 @@
 .b-letter { font-family: Georgia, 'Times New Roman', serif; font-size: 13.5px; padding: 56px 60px; }
 .b-letter > .b-two { border-bottom: 2px solid #111; padding-bottom: 14px; font-size: 12px; }
 .b-letter p { margin: 14px 0; }
-.b-letter .b-items { font-size: 12px; }
 
 .b-compact { font-size: 10.5px; line-height: 1.3; padding: 26px; }
 .b-compact .b-company, .b-compact .b-party { font-size: 13px; }
 .b-compact .b-two { margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1.5px solid #111; }
 .b-compact .b-list { columns: 2; column-gap: 22px; column-rule: 1px solid #aaa; margin-bottom: 12px; }
 .b-compact .b-list > div { display: grid; grid-template-columns: 48px 1.2fr 1fr 58px 62px; gap: 5px; padding: 2px 0; border-bottom: 1px dotted #bbb; }
-.b-compact .b-sign { gap: 30px; margin-top: 12px; }
+.b-compact .b-list small { grid-column: 1 / -1; font-size: 9.5px; color: #444; }
+.b-compact .b-sign { margin-top: 12px; }
+.b-compact .b-sign > div { gap: 40px; }
 
 @page bill { size: A4; margin: 10mm; }
 @media print {

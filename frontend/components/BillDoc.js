@@ -9,7 +9,7 @@ export const BILL_FORMATS = [
   { id: 'modern', name: 'Modern', note: 'Orange header' },
   { id: 'corporate', name: 'Corporate', note: 'Blue, amount due on top' },
   { id: 'simple', name: 'Simple', note: 'Clean, little ink' },
-  { id: 'detailed', name: 'Detailed', note: 'Every charge of every docket' },
+  { id: 'detailed', name: 'Detailed', note: 'With GST and total of every docket' },
   { id: 'states', name: 'State-wise', note: 'Dockets grouped by state' },
   { id: 'days', name: 'Day-wise', note: 'One line per day' },
   { id: 'summary', name: 'Summary', note: 'Only totals, no docket list' },
@@ -17,7 +17,7 @@ export const BILL_FORMATS = [
   { id: 'compact', name: 'Compact', note: 'Two columns, saves paper' },
 ];
 
-const PREVIEW_ROWS = 11; // a preview shows the top of a long list; the printed bill has all of it
+const PREVIEW_ROWS = 6; // a preview shows the top of a long list; the printed bill has all of it
 const n2 = (v) => Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const day = (iso) => `${iso.slice(8)}-${iso.slice(5, 7)}-${iso.slice(2, 4)}`;
 
@@ -28,13 +28,15 @@ const COL = {
   docket: ['Docket No.', (i) => (i.docketNumber.length > 16 ? i.docketNumber : <span className="nb">{i.docketNumber}</span>)],
   receiver: ['Receiver', (i) => i.receiver],
   to: ['Destination', (i) => i.city],
-  toFull: ['Destination', (i) => `${i.city}, ${i.state}`],
-  inv: ['Invoice No.', (i) => i.invoiceNumber || '–'],
+  docketInv: ['Docket / Invoice', (i) => <>{COL.docket[1](i)}{i.invoiceNumber && <div>Inv: {i.invoiceNumber}</div>}</>],
   boxes: ['Boxes', (i) => i.boxes, true],
   weight: ['Wt. (kg)', (i) => formatNumber(i.weight), true],
-  ...Object.fromEntries([['freight', 'Freight'], ['fuel', 'Fuel'], ['docketCharge', 'Docket'], ['handling', 'Handl.'], ['oda', 'ODA'], ['taxable', 'Amount'], ['gst', 'GST'], ['total', 'Total']]
+  ...Object.fromEntries([['freight', 'Freight'], ['fuel', 'Fuel'], ['docketCharge', 'Docket'], ['handling', 'Handling'], ['oda', 'ODA'], ['taxable', 'Amount'], ['gst', 'GST'], ['total', 'Total']]
     .map(([k, head]) => [k, [head, (i) => n2(k === 'docketCharge' ? i.docket : i[k]), true]])),
 };
+
+// Every format shows these for every docket (the client must see each charge)
+const CHARGES = ['freight', 'fuel', 'docketCharge', 'handling', 'oda', 'taxable'];
 
 const cells = (cols, row, Tag = 'td') => cols.map((c) => <Tag key={c} className={COL[c][2] ? 'r' : undefined}>{Tag === 'th' ? COL[c][0] : COL[c][1](row)}</Tag>);
 
@@ -108,12 +110,12 @@ const Meta = ({ bill }) => (
   </dl>
 );
 
-// Amount, GST and grand total; charges = also freight, fuel, ...
-function Totals({ bill, charges = false }) {
+// Each charge (also when it is 0), GST and grand total
+function Totals({ bill }) {
   const { totals: t, gstRate } = bill;
   const pct = (part) => (gstRate === null ? '' : ` @ ${formatNumber(gstRate / part)}%`);
   const lines = [
-    ...(charges ? [['Freight', t.freight], ['Fuel charge', t.fuel], ['Docket charge', t.docket], ['Handling', t.handling], ['ODA', t.oda]].filter(([, v]) => v) : []),
+    ['Freight', t.freight], ['Fuel charge', t.fuel], ['Docket charge', t.docket], ['Handling charge', t.handling], ['ODA charge', t.oda],
     ['Amount before GST', t.taxable],
     ...(t.cgst || t.sgst ? [[`CGST${pct(2)}`, t.cgst], [`SGST${pct(2)}`, t.sgst]] : []),
     ...(t.igst ? [[`IGST${pct(1)}`, t.igst]] : []),
@@ -129,19 +131,24 @@ function Totals({ bill, charges = false }) {
 }
 
 const Words = ({ bill }) => <div className="b-words"><div className="b-label">Amount in words</div>{amountInWords(bill.totals.total)}</div>;
-const Sign = () => <div className="b-sign"><span>For <b>{COMPANY.name}</b></span><span>Authorised signatory</span></div>;
+const Sign = ({ bill }) => (
+  <div className="b-sign">
+    <div><span>For <b>{bill.party.name}</b></span><span>Client signature &amp; stamp</span></div>
+    <div><span>For <b>{COMPANY.name}</b></span><span>Authorised signatory</span></div>
+  </div>
+);
 const Bank = () => (BILL_FROM.bank ? <div className="b-bank"><div className="b-label">Bank details</div><div className="pre">{BILL_FROM.bank}</div></div> : null);
 
-function End({ bill, charges }) {
+function End({ bill }) {
   return (
     <div className="b-end">
-      <div className="b-endrow"><div><Words bill={bill} /><Bank /></div><Totals bill={bill} charges={charges} /></div>
-      <Sign />
+      <div className="b-endrow"><div><Words bill={bill} /><Bank /></div><Totals bill={bill} /></div>
+      <Sign bill={bill} />
     </div>
   );
 }
 
-const MAIN = ['sr', 'date', 'docket', 'receiver', 'toFull', 'boxes', 'weight', 'taxable'];
+const MAIN = ['sr', 'date', 'docket', 'receiver', 'to', 'boxes', 'weight', ...CHARGES];
 
 const LAYOUT = {
   classic: ({ bill, preview }) => (
@@ -149,7 +156,7 @@ const LAYOUT = {
       <div className="b-title">{title}</div>
       <div className="b-two"><From logo={false} /><Meta bill={bill} /></div>
       <To p={bill.party} />
-      <Dockets bill={bill} preview={preview} cols={['sr', 'date', 'docket', 'receiver', 'toFull', 'inv', 'boxes', 'weight', 'taxable']} />
+      <Dockets bill={bill} preview={preview} cols={['sr', 'date', 'docketInv', 'receiver', 'to', 'boxes', 'weight', ...CHARGES]} />
       <End bill={bill} />
     </div>
   ),
@@ -158,7 +165,7 @@ const LAYOUT = {
       <header className="b-band"><From /><div className="b-title">{title}</div></header>
       <div className="b-two"><To p={bill.party} /><Meta bill={bill} /></div>
       <Dockets bill={bill} preview={preview} cols={MAIN} />
-      <End bill={bill} charges />
+      <End bill={bill} />
     </>
   ),
   corporate: ({ bill, preview }) => (
@@ -171,7 +178,7 @@ const LAYOUT = {
         <div><span>Weight</span><b>{formatNumber(bill.totals.weight)} kg</b></div>
       </div>
       <div className="b-two"><To p={bill.party} /><Meta bill={bill} /></div>
-      <Dockets bill={bill} preview={preview} cols={['date', 'docket', 'receiver', 'toFull', 'weight', 'taxable', 'gst', 'total']} />
+      <Dockets bill={bill} preview={preview} cols={['date', 'docket', 'to', 'weight', ...CHARGES, 'gst', 'total']} />
       <End bill={bill} />
     </>
   ),
@@ -179,7 +186,7 @@ const LAYOUT = {
     <>
       <div className="b-title">{title}</div>
       <div className="b-two"><From logo={false} /><To p={bill.party} label="To" /><Meta bill={bill} /></div>
-      <Dockets bill={bill} preview={preview} cols={['date', 'docket', 'to', 'boxes', 'weight', 'taxable']} />
+      <Dockets bill={bill} preview={preview} cols={['date', 'docket', 'to', 'boxes', 'weight', ...CHARGES]} />
       <End bill={bill} />
     </>
   ),
@@ -188,12 +195,12 @@ const LAYOUT = {
       <div className="b-two"><From /><Meta bill={bill} /></div>
       <div className="b-title">{title} with charge details</div>
       <To p={bill.party} />
-      <Dockets bill={bill} preview={preview} cols={['sr', 'date', 'docket', 'to', 'boxes', 'weight', 'freight', 'fuel', 'docketCharge', 'handling', 'oda', 'taxable', 'gst', 'total']} />
-      <End bill={bill} charges />
+      <Dockets bill={bill} preview={preview} cols={['sr', 'date', 'docket', 'to', 'boxes', 'weight', ...CHARGES, 'gst', 'total']} />
+      <End bill={bill} />
     </>
   ),
   states: ({ bill, preview }) => {
-    const cols = ['date', 'docket', 'receiver', 'to', 'boxes', 'weight', 'taxable'];
+    const cols = ['date', 'docket', 'receiver', 'to', 'boxes', 'weight', ...CHARGES];
     const rows = groupBy([...bill.items].sort((a, b) => a.state.localeCompare(b.state)), 'state').flatMap(([state, items]) => [
       <tr key={state} className="group"><td colSpan={cols.length}>{state}</td></tr>,
       ...items.map((i) => <tr key={i.id}>{cells(cols, i)}</tr>),
@@ -212,7 +219,7 @@ const LAYOUT = {
     );
   },
   days: ({ bill, preview }) => {
-    const cols = ['boxes', 'weight', 'taxable', 'gst', 'total'];
+    const cols = ['boxes', 'weight', ...CHARGES, 'gst', 'total'];
     const rows = groupBy(bill.items, 'date').map(([date, items]) => (
       <tr key={date}><td className="nb">{formatDate(date)}</td><td>{items.map((i) => i.docketNumber).join(', ')}</td>{cells(cols, sumOf(items))}</tr>
     ));
@@ -222,7 +229,7 @@ const LAYOUT = {
         <div className="b-two"><From logo={false} /><To p={bill.party} /></div>
         <table className="b-items">
           <thead><tr><th>Date</th><th>Docket numbers</th>{cells(cols, null, 'th')}</tr></thead>
-          <tbody><Cut preview={preview} span={7} rows={rows} /><tr className="sum"><td colSpan={2}>Total: {bill.totals.dockets} dockets</td>{cells(cols, bill.totals)}</tr></tbody>
+          <tbody><Cut preview={preview} span={cols.length + 2} rows={rows} /><tr className="sum"><td colSpan={2}>Total: {bill.totals.dockets} dockets</td>{cells(cols, bill.totals)}</tr></tbody>
         </table>
         <End bill={bill} />
       </>
@@ -238,8 +245,8 @@ const LAYOUT = {
         <div><span>Boxes</span><b>{bill.totals.boxes}</b></div>
         <div><span>Chargeable weight</span><b>{formatNumber(bill.totals.weight)} kg</b></div>
       </div>
-      <Totals bill={bill} charges />
-      <Words bill={bill} /><Bank /><Sign />
+      <Totals bill={bill} />
+      <Words bill={bill} /><Bank /><Sign bill={bill} />
     </>
   ),
   letter: ({ bill, preview }) => (
@@ -253,17 +260,17 @@ const LAYOUT = {
         The total amount including GST is <b>{formatINR(bill.totals.total)}</b> ({amountInWords(bill.totals.total)}).
       </p>
       <p>Kindly arrange the payment. Thank you for your business.</p>
-      <Dockets bill={bill} preview={preview} cols={['sr', 'date', 'docket', 'receiver', 'to', 'weight', 'taxable']} />
-      <div className="b-end"><div className="b-endrow"><div><Bank /></div><Totals bill={bill} /></div><Sign /></div>
+      <Dockets bill={bill} preview={preview} cols={['sr', 'date', 'docket', 'to', 'weight', ...CHARGES]} />
+      <div className="b-end"><div className="b-endrow"><div><Bank /></div><Totals bill={bill} /></div><Sign bill={bill} /></div>
     </>
   ),
   compact: ({ bill, preview }) => {
-    const shown = preview ? bill.items.slice(0, PREVIEW_ROWS * 4) : bill.items;
+    const shown = preview ? bill.items.slice(0, PREVIEW_ROWS * 5) : bill.items;
     return (
       <>
         <div className="b-two"><From logo={false} /><To p={bill.party} /><Meta bill={bill} /></div>
         <div className="b-list">
-          {shown.map((i) => <div key={i.id}><span>{day(i.date)}</span><b>{i.docketNumber}</b><span>{i.city}</span><span className="r">{formatNumber(i.weight)} kg</span><span className="r">{n2(i.taxable)}</span></div>)}
+          {shown.map((i) => <div key={i.id}><span>{day(i.date)}</span><b>{i.docketNumber}</b><span>{i.city}</span><span className="r">{formatNumber(i.weight)} kg</span><span className="r">{n2(i.taxable)}</span><small>Freight {n2(i.freight)} · Fuel {n2(i.fuel)} · Docket {n2(i.docket)} · Handling {n2(i.handling)} · ODA {n2(i.oda)}</small></div>)}
         </div>
         {shown.length < bill.items.length && <p className="more">… {bill.items.length - shown.length} more lines in the printed bill</p>}
         <End bill={bill} />
