@@ -45,6 +45,7 @@ model Booking {
   receiverName  String   @map("receiver_name")
   invoiceNumber String?  @map("invoice_number")
   invoiceAmount Decimal? @map("invoice_amount") @db.Decimal(12, 2)
+  invoices      Json     @default("[]") // every invoice of the docket: [{ number, amount }]; invoiceNumber = the numbers joined, invoiceAmount = their total
 
   totalBoxes       Int     @map("total_boxes")
   actualWeight     Decimal @map("actual_weight") @db.Decimal(10, 2)

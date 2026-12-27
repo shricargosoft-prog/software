@@ -78,6 +78,7 @@ async function createBooking(data, user, bookingType, party = null, bookingBranc
         receiverName: data.receiverName,
         invoiceNumber: data.invoiceNumber,
         invoiceAmount: data.invoiceAmount,
+        invoices: data.invoices,
         totalBoxes: data.totalBoxes,
         actualWeight: calc.actualWeight,
         volumetricWeight: calc.volumetricWeight,

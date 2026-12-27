@@ -12,6 +12,11 @@ import { api, formatINR, formatKg, todayLocal } from '@/lib/api';
 let keySeq = 0;
 const emptyDim = () => ({ key: ++keySeq, length: '', width: '', height: '', quantity: '1' });
 
+const emptyInvoice = () => ({ key: `inv-${++keySeq}`, number: '', amount: '' });
+// Row 0 keeps the old ids (f-invoiceNumber / f-invoiceAmount)
+const invoiceId = (part, i) => `f-invoice${part === 'number' ? 'Number' : 'Amount'}${i ? `-${i}` : ''}`;
+export const MAX_INVOICES = 20;
+
 const emptyForm = (keep = {}) => ({
   partyId: keep.partyId || '',
   partyLabel: keep.partyLabel || '',
@@ -23,8 +28,7 @@ const emptyForm = (keep = {}) => ({
   destCity: '',
   senderName: keep.senderName || '',
   receiverName: '',
-  invoiceNumber: '',
-  invoiceAmount: '',
+  invoices: [emptyInvoice()], // "+ Add" gives one more Invoice Bill Number + Invoice Amount
   totalBoxes: '',
   actualWeight: '',
   dimensions: [emptyDim()],
@@ -37,7 +41,7 @@ const emptyForm = (keep = {}) => ({
 });
 
 // Field order, used to focus the first field with an error
-const FIELD_ORDER = ['partyId', 'docketNumber', 'bookingDate', 'destState', 'destCity', 'senderName', 'receiverName', 'invoiceNumber', 'invoiceAmount', 'totalBoxes', 'actualWeight', 'customRate', 'customFuel', 'docketCharge'];
+const FIELD_ORDER = ['partyId', 'docketNumber', 'bookingDate', 'destState', 'destCity', 'senderName', 'receiverName', 'invoiceAmount', ...Array.from({ length: 20 }, (_, i) => `invoices.${i}`), 'totalBoxes', 'actualWeight', 'customRate', 'customFuel', 'docketCharge'];
 
 function validate(f, isAccount) {
   const e = {};
@@ -55,7 +59,10 @@ function validate(f, isAccount) {
   for (const k of ['customRate', 'customFuel']) {
     if (f[k] && !(Number(f[k]) >= 0 && Number(f[k]) <= 100_000)) e[k] = 'Must be between 0 and 1,00,000';
   }
-  for (const k of ['invoiceAmount', 'docketCharge', 'handlingCharge', 'odaCharge']) {
+  f.invoices.forEach((inv, i) => {
+    if (inv.amount !== '' && !(Number(inv.amount) >= 0)) e[`invoices.${i}`] = 'Must be 0 or more';
+  });
+  for (const k of ['docketCharge', 'handlingCharge', 'odaCharge']) {
     if (f[k] !== '' && !(Number(f[k]) >= 0)) e[k] = 'Must be 0 or more';
   }
   f.dimensions.forEach((d, i) => {
@@ -80,6 +87,9 @@ function extractEwayBill(raw) {
 function fieldElementId(key) {
   const m = key.match(/^dimensions\.(\d+)/);
   if (key === 'ewayBills') return 'f-ewayInput';
+  const inv = key.match(/^invoices\.(\d+)/);
+  if (inv) return invoiceId('amount', Number(inv[1]));
+  if (key === 'invoiceAmount') return invoiceId('amount', 0);
   return m ? `f-dim-${m[1]}-length` : `f-${key}`;
 }
 
@@ -178,6 +188,25 @@ export default function CashBookingForm({ mode = 'cash' }) {
     setForm((f) => ({ ...f, dimensions: f.dimensions.map((d, i) => (i === index ? { ...d, [field]: value } : d)) }));
     const k = `dimensions.${index}`;
     if (errors[k]) setErrors(({ [k]: _removed, ...rest }) => rest);
+  }
+
+  function updateInvoice(index, field, value) {
+    setForm((f) => ({ ...f, invoices: f.invoices.map((inv, i) => (i === index ? { ...inv, [field]: value } : inv)) }));
+    const k = `invoices.${index}`;
+    if (errors[k] || errors.invoiceAmount) setErrors(({ [k]: _a, invoiceAmount: _b, ...rest }) => rest);
+  }
+
+  function addInvoice() {
+    if (form.invoices.length >= MAX_INVOICES) return;
+    const next = form.invoices.length;
+    setForm((f) => ({ ...f, invoices: [...f.invoices, emptyInvoice()] }));
+    setTimeout(() => document.getElementById(invoiceId('number', next))?.focus(), 0);
+  }
+
+  function removeInvoice(index) {
+    setForm((f) => ({ ...f, invoices: f.invoices.filter((_, i) => i !== index) }));
+    setErrors(({ ...rest }) => Object.fromEntries(Object.entries(rest).filter(([k]) => !k.startsWith('invoices.') && k !== 'invoiceAmount')));
+    setTimeout(() => document.getElementById(invoiceId('number', index - 1))?.focus(), 0);
   }
 
   function addDim() {
@@ -280,7 +309,12 @@ export default function CashBookingForm({ mode = 'cash' }) {
     setSaving(true);
     try {
       const { ewayInput: _input, partyLabel: _label, ...rest } = form;
-      const payload = { ...rest, ewayBills, dimensions: form.dimensions.map(({ key: _key, ...d }) => d) };
+      const payload = {
+        ...rest,
+        ewayBills,
+        dimensions: form.dimensions.map(({ key: _key, ...d }) => d),
+        invoices: form.invoices.map(({ key: _key, ...inv }) => inv).filter((inv) => inv.number.trim() || inv.amount !== ''),
+      };
       if (!isAccount) {
         delete payload.partyId;
         delete payload.handlingCharge;
@@ -507,15 +541,36 @@ export default function CashBookingForm({ mode = 'cash' }) {
               <input id="f-receiverName" data-nav className={cls('receiverName')} value={form.receiverName} onChange={(e) => update('receiverName', e.target.value)} />
               {err('receiverName')}
             </label>
-            <label className="field">
-              <span>Invoice Bill Number</span>
-              <input id="f-invoiceNumber" data-nav value={form.invoiceNumber} onChange={(e) => update('invoiceNumber', e.target.value)} />
-            </label>
-            <label className="field">
-              <span>Invoice Amount (₹)</span>
-              <input id="f-invoiceAmount" data-nav type="number" min="0" step="any" inputMode="decimal" onWheel={noWheel} className={cls('invoiceAmount')} value={form.invoiceAmount} onChange={(e) => update('invoiceAmount', e.target.value)} />
-              {err('invoiceAmount')}
-            </label>
+          </div>
+          <div className="invoice-rows">
+            {form.invoices.map((inv, i) => {
+              const k = `invoices.${i}`;
+              const bad = errors[k] || (i === 0 && errors.invoiceAmount);
+              const n = form.invoices.length > 1 ? ` ${i + 1}` : '';
+              return (
+                <div className="invoice-row" key={inv.key}>
+                  <label className="field">
+                    <span>Invoice Bill Number{n}</span>
+                    <input id={invoiceId('number', i)} data-nav value={inv.number} onChange={(e) => updateInvoice(i, 'number', e.target.value)} />
+                  </label>
+                  <label className="field">
+                    <span>Invoice Amount{n} (₹)</span>
+                    <input id={invoiceId('amount', i)} data-nav type="number" min="0" step="any" inputMode="decimal" onWheel={noWheel} className={bad ? 'invalid' : undefined} value={inv.amount} onChange={(e) => updateInvoice(i, 'amount', e.target.value)} />
+                    {bad && <span className="field-error">{errors[k] || errors.invoiceAmount}</span>}
+                  </label>
+                  {i === 0 ? (
+                    <button type="button" className="secondary-btn invoice-add" onClick={addInvoice} disabled={form.invoices.length >= MAX_INVOICES} title="Add one more invoice">+ Add</button>
+                  ) : (
+                    <button type="button" className="invoice-x" aria-label={`Remove invoice ${i + 1}`} title="Remove this invoice" onClick={() => removeInvoice(i)}>×</button>
+                  )}
+                </div>
+              );
+            })}
+            {form.invoices.length > 1 && (
+              <p className="muted small invoice-total">
+                {form.invoices.length} invoices · total {formatINR(form.invoices.reduce((t, inv) => t + (Number(inv.amount) || 0), 0))}
+              </p>
+            )}
           </div>
         </section>
 

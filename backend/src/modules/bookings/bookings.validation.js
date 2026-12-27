@@ -14,6 +14,25 @@ function optionalNumber(v) {
   return { value: n };
 }
 
+export const MAX_INVOICES = 20;
+
+// -> { list: [{ number, amount }] } without empty rows, or { error }
+export function readInvoices(body) {
+  const rows = Array.isArray(body.invoices) ? body.invoices : [{ number: body.invoiceNumber, amount: body.invoiceAmount }];
+  if (body.invoices !== undefined && !Array.isArray(body.invoices)) return { error: 'Invoices must be a list' };
+  if (rows.length > MAX_INVOICES) return { error: `At most ${MAX_INVOICES} invoices` };
+  const list = [];
+  for (const [i, row] of rows.entries()) {
+    const number = text(row?.number).slice(0, 60);
+    const amount = optionalNumber(row?.amount);
+    const which = rows.length > 1 ? `Invoice ${i + 1}: ` : '';
+    if (amount.error) return { error: `${which}amount must be a number 0 or more` };
+    if (amount.value !== null && amount.value > 1e9) return { error: `${which}amount is too big` };
+    if (number || amount.value !== null) list.push({ number, amount: amount.value });
+  }
+  return { list };
+}
+
 export function validateCashBooking(body = {}) {
   const errors = {};
   const data = {};
@@ -37,11 +56,13 @@ export function validateCashBooking(body = {}) {
     else if (data[field].length > 120) errors[field] = `${label} is too long`;
   }
 
-  data.invoiceNumber = text(body.invoiceNumber) || null;
-
-  const invoiceAmount = optionalNumber(body.invoiceAmount);
-  if (invoiceAmount.error) errors.invoiceAmount = invoiceAmount.error;
-  data.invoiceAmount = invoiceAmount.value;
+  // Invoices: a list [{ number, amount }] (the form's "+ Add"), or one invoiceNumber / invoiceAmount (Excel import)
+  const invoices = readInvoices(body);
+  if (invoices.error) errors.invoiceAmount = invoices.error;
+  data.invoices = invoices.list || [];
+  data.invoiceNumber = data.invoices.map((i) => i.number).filter(Boolean).join(', ') || null;
+  const amounts = data.invoices.map((i) => i.amount).filter((a) => a !== null);
+  data.invoiceAmount = amounts.length ? Math.round(amounts.reduce((a, b) => a + b, 0) * 100) / 100 : null;
 
   const boxes = Number(body.totalBoxes);
   if (body.totalBoxes === '' || body.totalBoxes === null || body.totalBoxes === undefined) errors.totalBoxes = 'Total boxes is required';

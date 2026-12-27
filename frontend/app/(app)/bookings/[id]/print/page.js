@@ -54,7 +54,10 @@ export default function PrintDocket() {
         <tbody>
           <tr><th>Sender</th><td>{b.senderName}</td><th>Receiver</th><td>{b.receiverName}</td></tr>
           <tr><th>Destination</th><td colSpan={3}>{b.destCity}, {b.destState}</td></tr>
-          <tr><th>Invoice No.</th><td>{b.invoiceNumber || '—'}</td><th>Invoice Amount</th><td>{b.invoiceAmount != null ? formatINR(b.invoiceAmount) : '—'}</td></tr>
+          <tr><th>Invoice No.</th><td>{b.invoiceNumber || '—'}</td><th>Invoice Amount{b.invoices?.length > 1 ? ' (total)' : ''}</th><td>{b.invoiceAmount != null ? formatINR(b.invoiceAmount) : '—'}</td></tr>
+          {b.invoices?.length > 1 && (
+            <tr><th>Invoices</th><td colSpan={3}>{b.invoices.map((inv) => `${inv.number || '—'}: ${inv.amount === null ? '—' : formatINR(inv.amount)}`).join(' · ')}</td></tr>
+          )}
           <tr><th>Total Boxes</th><td>{b.totalBoxes}</td><th>Actual Weight</th><td>{formatKg(b.actualWeight)}</td></tr>
           <tr><th>Volumetric Weight</th><td>{formatKg(b.volumetricWeight)}</td><th>Chargeable Weight</th><td><b>{formatKg(b.chargeableWeight)}</b></td></tr>
           {b.ewayBills.length > 0 && (
