@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Combobox from '@/components/Combobox';
 import { useAuth } from '@/components/AuthProvider';
 import { api } from '@/lib/api';
 import { STATES } from '@/lib/india-locations';
 
-const EMPTY = { name: '', contactPerson: '', phone: '', email: '', gstNumber: '', gstType: '', address: '', city: '', state: '', creditLimit: '', branchId: '' };
+const MAX_EXTRA = 10; // same as parties.routes.js
+const EMPTY = { name: '', contactPerson: '', phone: '', email: '', extraEmails: [], gstNumber: '', gstType: '', address: '', city: '', state: '', creditLimit: '', branchId: '' };
 
 // Add or edit a client (account holder). Admin picks the branch; a branch adds to its own.
 export default function ClientForm({ initial, onSaved, onCancel }) {
@@ -14,13 +15,14 @@ export default function ClientForm({ initial, onSaved, onCancel }) {
   const isEdit = Boolean(initial?.id);
   const [form, setForm] = useState(() =>
     isEdit
-      ? Object.fromEntries(Object.keys(EMPTY).map((k) => [k, k === 'branchId' ? String(initial.branch?.id ?? '') : initial[k] ?? '']))
+      ? Object.fromEntries(Object.keys(EMPTY).map((k) => [k, k === 'branchId' ? String(initial.branch?.id ?? '') : initial[k] ?? EMPTY[k]]))
       : EMPTY,
   );
   const [branches, setBranches] = useState([]);
   const [errors, setErrors] = useState({});
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const emailsRef = useRef(null);
 
   useEffect(() => {
     if (user.role === 'ADMIN') api('/branches').then((r) => setBranches(r.branches.filter((b) => b.isActive))).catch(() => {});
@@ -31,12 +33,23 @@ export default function ClientForm({ initial, onSaved, onCancel }) {
     if (errors[k]) setErrors(({ [k]: _r, ...rest }) => rest);
   };
 
+  // more email IDs: one row each, ✕ takes it away
+  const setExtra = (i) => (e) => {
+    setForm((f) => ({ ...f, extraEmails: f.extraEmails.map((v, n) => (n === i ? e.target.value : v)) }));
+    if (errors.extraEmails) setErrors(({ extraEmails: _r, ...rest }) => rest);
+  };
+  function addEmail() {
+    setForm((f) => ({ ...f, extraEmails: [...f.extraEmails, ''] }));
+    setTimeout(() => [...(emailsRef.current?.querySelectorAll('input') || [])].at(-1)?.focus(), 0);
+  }
+  const removeEmail = (i) => setForm((f) => ({ ...f, extraEmails: f.extraEmails.filter((_, n) => n !== i) }));
+
   async function submit(e) {
     e.preventDefault();
     setBusy(true);
     setMsg('');
     try {
-      const body = { ...form };
+      const body = { ...form, extraEmails: form.extraEmails.map((v) => v.trim()).filter(Boolean) };
       if (user.role !== 'ADMIN') delete body.branchId;
       const { party } = await api(isEdit ? `/parties/${initial.id}` : '/parties', { method: isEdit ? 'PATCH' : 'POST', body: JSON.stringify(body) });
       onSaved(party);
@@ -72,7 +85,22 @@ export default function ClientForm({ initial, onSaved, onCancel }) {
         )}
         {field('contactPerson', 'Contact person')}
         {field('phone', 'Phone', { inputMode: 'tel' })}
-        {field('email', 'Email', { type: 'email' })}
+        <div className="field span-2 client-emails" ref={emailsRef}>
+          <label htmlFor="client-email">Email</label>
+          <div className="email-row">
+            <input id="client-email" type="email" className={errors.email ? 'invalid' : undefined} value={form.email} onChange={set('email')} />
+            {form.extraEmails.length < MAX_EXTRA && <button type="button" className="secondary-btn email-add" onClick={addEmail}>+ Add more email</button>}
+          </div>
+          {errors.email && <span className="field-error">{errors.email}</span>}
+          {form.extraEmails.map((v, i) => (
+            <div key={i} className="email-row">
+              <input type="email" aria-label={`More email ${i + 1}`} className={errors.extraEmails && v.trim() && errors.extraEmails.includes(`"${v.trim().toLowerCase()}"`) ? 'invalid' : undefined} value={v} onChange={setExtra(i)} placeholder="another@company.com" />
+              <button type="button" className="email-x" aria-label={`Remove email ${v || i + 1}`} onClick={() => removeEmail(i)}>×</button>
+            </div>
+          ))}
+          {errors.extraEmails && <span className="field-error">{errors.extraEmails}</span>}
+          {form.extraEmails.length > 0 && <small className="muted">The MIS report is sent to all of these.</small>}
+        </div>
         {field('gstNumber', 'GST number', { placeholder: '24ABCDE1234F1Z5', style: { textTransform: 'uppercase' }, maxLength: 15 })}
         <fieldset className="gst-type">
           <legend>GST type</legend>

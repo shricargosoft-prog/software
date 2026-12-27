@@ -260,6 +260,7 @@ model Party {
   contactPerson String?  @map("contact_person")
   phone         String?
   email         String?
+  extraEmails   String[] @default([]) @map("extra_emails") // more email IDs; the MIS report goes to all of them
   gstNumber     String?  @map("gst_number")
   gstType       GstType? @map("gst_type") // GST on its account bookings; empty = automatic from the destination state
   // Fixed charges of its account bookings, the same for every destination (Rates page)

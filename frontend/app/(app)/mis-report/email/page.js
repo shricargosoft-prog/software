@@ -42,14 +42,15 @@ function MisEmail() {
   const options = useMemo(() => misOptions(names, user.role === 'ADMIN'), [names, user.role]);
   const party = options.find((o) => o.label === label) || null;
   const badDates = Boolean(from && to && from > to);
-  const clientEmails = useMemo(() => [...new Set(names.clients.filter((c) => c.isActive && c.email).map((c) => c.email))], [names]);
+  const clientEmails = useMemo(() => [...new Set(names.clients.filter((c) => c.isActive).flatMap((c) => [c.email, ...(c.extraEmails || [])]).filter(Boolean))], [names]);
   const noEmail = names.clients.filter((c) => c.isActive && !c.email).length;
 
   function pickParty(option) {
     setLabel(option?.label || '');
-    // Put in the client's saved email and take out the previous client's, so a report never goes to the wrong party
-    const saved = option?.email ? [option.email] : [];
-    setEmails((v) => ({ list: [...new Set([...saved, ...v.list.filter((m) => m !== party?.email)])], draft: v.draft }));
+    // Put in all the client's saved emails and take out the previous client's, so a report never goes to the wrong party
+    const saved = option?.emails || [];
+    const before = party?.emails || [];
+    setEmails((v) => ({ list: [...new Set([...saved, ...v.list.filter((m) => !before.includes(m))])], draft: v.draft }));
   }
 
   useEffect(() => {

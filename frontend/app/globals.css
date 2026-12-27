@@ -859,6 +859,12 @@ tr.imp-form-row > td { background: #f8fafc; padding: 4px 12px 16px; }
 .imp-form .grid { margin-top: 10px; }
 .imp-form select { width: 100%; }
 .imp-form .invalid { border-color: var(--danger, #b42318); background: #fff6f5; }
+.client-emails .email-row { display: flex; gap: 8px; align-items: center; }
+.client-emails .email-row + .email-row, .client-emails .field-error + .email-row { margin-top: 8px; }
+.client-emails .email-row input { flex: 1; min-width: 0; }
+.client-emails .email-add { flex: none; margin: 0; white-space: nowrap; }
+.client-emails .email-x { flex: none; width: 44px; height: 44px; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--muted); font-size: 20px; cursor: pointer; }
+.client-emails .email-x:hover { color: var(--danger); border-color: var(--danger); }
 .imp-builder { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; margin: 6px 0 14px; }
 .imp-builder > .field { margin: 0; min-width: 240px; }
 .imp-builder > .imp-letter { min-width: 120px; }

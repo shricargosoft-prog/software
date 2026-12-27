@@ -10,6 +10,7 @@ import { partyHistory } from '../reports/reports.service.js';
 
 export const partiesRouter = Router();
 
+export const MAX_EXTRA = 10;
 const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 
 const partySelect = {
@@ -18,6 +19,7 @@ const partySelect = {
   contactPerson: true,
   phone: true,
   email: true,
+  extraEmails: true,
   gstNumber: true,
   gstType: true,
   address: true,
@@ -76,6 +78,14 @@ function validate(b, user, { partial = false } = {}) {
     const email = normalizeEmail(b.email);
     if (email && !isValidEmail(email)) fields.email = 'Enter a valid email';
     else data.email = email || null;
+  }
+  // more email IDs (+ Add more email): clean, no repeats, not the main one again
+  if (!(b.extraEmails === undefined && partial)) {
+    const list = [...new Set((Array.isArray(b.extraEmails) ? b.extraEmails : []).map(normalizeEmail).filter(Boolean))];
+    const bad = list.find((e) => !isValidEmail(e));
+    if (bad) fields.extraEmails = `"${bad}" is not a valid email`;
+    else if (list.length > MAX_EXTRA) fields.extraEmails = `At most ${MAX_EXTRA} more email IDs`;
+    else data.extraEmails = list.filter((e) => e !== (data.email ?? normalizeEmail(b.email ?? '')));
   }
   if (!(b.gstNumber === undefined && partial)) {
     const g = String(b.gstNumber ?? '').trim().toUpperCase();

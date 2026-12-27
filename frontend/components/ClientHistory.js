@@ -65,7 +65,7 @@ export default function ClientHistory({ endpoint, initialMonth, readOnly = false
   const info = [
     party.contactPerson && ['Contact', party.contactPerson],
     party.phone && ['Phone', party.phone],
-    party.email && ['Email', party.email],
+    party.email && ['Email', [party.email, ...(party.extraEmails || [])].join(', ')],
     party.gstNumber && ['GST', party.gstNumber],
     party.gstType && ['GST type', party.gstType === 'IGST' ? 'IGST' : 'CGST + SGST'],
     (party.address || party.city) && ['Address', [party.address, party.city, party.state].filter(Boolean).join(', ')],

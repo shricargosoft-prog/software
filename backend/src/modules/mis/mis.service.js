@@ -128,7 +128,7 @@ export async function misParties(query, user) {
   const branchId = scopeBranchId(query, user);
   const scope = branchId ? { branchId } : {};
   const [clients, rows] = await Promise.all([
-    prisma.party.findMany({ where: scope, orderBy: { name: 'asc' }, select: { id: true, name: true, email: true, isActive: true, branch: { select: { code: true } } } }),
+    prisma.party.findMany({ where: scope, orderBy: { name: 'asc' }, select: { id: true, name: true, email: true, extraEmails: true, isActive: true, branch: { select: { code: true } } } }),
     prisma.booking.groupBy({ by: ['senderName'], where: { bookingType: 'CASH', ...scope }, _max: { id: true }, orderBy: { _max: { id: 'desc' } }, take: 2000 }),
   ]);
   // "Ramesh" and "RAMESH" are one customer (the filter ignores capitals too)
@@ -157,15 +157,15 @@ export async function mailReport({ to, cc = [], party, dates }, user) {
   return rows.length;
 }
 
-// Each address belongs to a client: that client gets only its own report
+// Each address (main or one of its more emails) belongs to a client: that client gets only its own report
 export async function mailClients({ emails, dates }, user) {
   const branchId = scopeBranchId({}, user);
   const clients = await prisma.party.findMany({
-    where: { email: { in: emails }, isActive: true, ...(branchId ? { branchId } : {}) },
-    select: { id: true, name: true, email: true },
+    where: { OR: [{ email: { in: emails } }, { extraEmails: { hasSome: emails } }], isActive: true, ...(branchId ? { branchId } : {}) },
+    select: { id: true, name: true, email: true, extraEmails: true },
   });
   const jobs = emails.flatMap((email) => {
-    const own = clients.filter((c) => c.email === email);
+    const own = clients.filter((c) => c.email === email || c.extraEmails.includes(email));
     return own.length ? own.map((party) => ({ email, party })) : [{ email, party: null }];
   });
   const results = [];
