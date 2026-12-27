@@ -1,19 +1,27 @@
 // Import Bookings (Bookings → Import Bookings). Admin + branch; a branch only imports for and sees its own clients.
 import express, { Router } from 'express';
 import { scopeBranchId } from '../../lib/period.js';
-import { completeRow, deleteRow, ImportError, importRows, pendingRows, previewRows, readExcel, template, MAX_ROWS, LABEL } from './imports.service.js';
+import { completeRow, deleteRow, getFormat, ImportError, importRows, pendingRows, previewRows, readExcel, saveFormat, MAX_ROWS, LABEL, COLUMNS } from './imports.service.js';
 
 export const importsRouter = Router();
 
-// GET /api/imports/template  ->  the empty .xlsx to fill in
-importsRouter.get('/template', async (_req, res) => {
-  res.attachment('Import-Bookings-Template.xlsx');
-  res.send(await template());
+// GET /api/imports/format?partyId=  ->  the saved column format of the client (none: the general one)
+importsRouter.get('/format', async (req, res) => {
+  const format = (req.query.partyId && await getFormat(req.query.partyId, req.user)) || await getFormat(null, req.user);
+  res.json({ format, fields: COLUMNS.map((c) => ({ key: c.key, label: c.label, required: Boolean(c.required), check: Boolean(c.check) })) });
 });
+// PUT /api/imports/format  { partyId, format: { columns: { key: 'A' }, startRow } }
+importsRouter.put('/format', async (req, res) => res.json({ format: await saveFormat(req.body?.partyId, req.body?.format, req.user) }));
 
-// POST /api/imports/preview?partyId=  (body = the .xlsx file)  ->  every row with what would happen; nothing is saved
+// POST /api/imports/preview?partyId=&format=<json>  (body = the .xlsx file)  ->  every row with what would happen; nothing is saved
 importsRouter.post('/preview', express.raw({ type: () => true, limit: '5mb' }), async (req, res) => {
-  const { rows, found, unknown } = await readExcel(req.body);
+  let format = null;
+  try {
+    format = req.query.format ? JSON.parse(String(req.query.format)) : null;
+  } catch {
+    throw new ImportError('Wrong column format');
+  }
+  const { rows, found, unknown } = await readExcel(req.body, format);
   res.json({ rows: await previewRows(rows, req.query.partyId, req.user), found, unknown, labels: LABEL, max: MAX_ROWS });
 });
 

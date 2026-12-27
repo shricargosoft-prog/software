@@ -12,7 +12,7 @@ import { STATES, citiesOf } from '@/lib/india-locations';
 const FIELDS = [
   ['docketNumber', 'text', true], ['bookingDate', 'date', true], ['client', 'client', true], ['destState', 'state', true], ['destCity', 'city', true],
   ['senderName', 'text'], ['receiverName', 'text', true], ['invoiceNumber', 'text'], ['invoiceAmount', 'number'], ['totalBoxes', 'number', true],
-  ['actualWeight', 'number', true], ['customRate', 'number'], ['docketCharge', 'number'], ['handlingCharge', 'number'], ['odaCharge', 'number'], ['ewayBills', 'text'],
+  ['actualWeight', 'number', true], ['customRate', 'number'], ['docketCharge', 'number'], ['handlingCharge', 'number'], ['odaCharge', 'number'], ['fuelCharge', 'number'], ['amount', 'number'], ['ewayBills', 'text'],
 ];
 const isoOrEmpty = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '');
 

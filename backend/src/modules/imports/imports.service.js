@@ -3,7 +3,6 @@
 // a row with a missing or wrong detail is kept in booking_imports ("Import pending" on the dashboard) until someone
 // fills it in. A docket that is already booked is skipped, so the same file can be imported again.
 import { readSheet } from 'read-excel-file/node';
-import writeExcelFile from 'write-excel-file/node';
 import { prisma } from '../../db.js';
 import { applyClientTerms, calculateBooking } from '../../lib/calc.js';
 import { INDIA_STATES } from '../../lib/india-states.js';
@@ -22,7 +21,8 @@ export class ImportError extends Error {
 
 export const MAX_ROWS = 1000;
 
-// The Excel columns. required = the booking cannot be made without it. Other names people use for the same column
+// The Excel columns. required = the booking cannot be made without it. check = only compared with our own amount
+// (freight and fuel always come from the client's rate; a different amount sends the row to Import pending). Other names people use for the same column
 // are accepted too (spaces, dots, case and * do not matter).
 export const COLUMNS = [
   { key: 'docketNumber', label: 'Docket No', required: true, also: ['docket', 'docketnumber', 'awb', 'awbno', 'cnno', 'cnote', 'consignmentno'] },
@@ -40,6 +40,8 @@ export const COLUMNS = [
   { key: 'docketCharge', label: 'Docket Charge', also: ['docketcharges'] },
   { key: 'handlingCharge', label: 'Handling Charge', also: ['handling', 'handlingcharges'] },
   { key: 'odaCharge', label: 'ODA Charge', also: ['oda', 'odacharges'] },
+  { key: 'fuelCharge', label: 'Fuel Charge', check: true, also: ['fuel', 'fuelcharges', 'fsc'] },
+  { key: 'amount', label: 'Amount (Total)', check: true, also: ['total', 'totalamount', 'netamount', 'grandtotal', 'freightamount'] },
   { key: 'ewayBills', label: 'E-way Bill Nos', also: ['ewaybill', 'ewaybillno', 'ewaybillnumber', 'ewaybills', 'eway'] },
 ];
 export const KEYS = COLUMNS.map((c) => c.key);
@@ -79,18 +81,47 @@ function cellText(v) {
   return String(v).replace(/\s+/g, ' ').trim().slice(0, 300);
 }
 
-// Sheet rows -> [{ row, values }]. The header row is the first row with a docket column (a title above it is fine).
-export function parseRows(sheet) {
-  const at = sheet.findIndex((r) => r.some((c) => HEADER.get(flat(c)) === 'docketNumber'));
-  if (at < 0) throw new ImportError('No "Docket No" column found. Use the Excel template of this page.');
-  const head = sheet[at].map((c) => HEADER.get(flat(c)) || null);
-  const unknown = sheet[at].filter((c, i) => cellText(c) && !head[i]).map(cellText);
+// Excel column letter -> index (A = 0, Z = 25, AA = 26)
+export const colIndex = (l) => (/^[A-Z]{1,2}$/.test(l) ? [...l].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1 : -1);
+
+// The column format built on the page: { columns: { bookingDate: 'A', docketNumber: 'B', ... }, startRow: 2 }
+export function cleanFormat(format) {
+  const columns = {};
+  const used = new Set();
+  for (const [k, l] of Object.entries(format?.columns || {})) {
+    const letter = String(l || '').toUpperCase();
+    if (KEYS.includes(k) && colIndex(letter) >= 0 && !used.has(letter)) {
+      columns[k] = letter;
+      used.add(letter);
+    }
+  }
+  const startRow = Math.min(Math.max(Math.floor(Number(format?.startRow) || 2), 1), 1000);
+  return { columns, startRow };
+}
+
+// Sheet rows -> [{ row, values }]. With a column format: the letters of the format, data from its start row.
+// Without one: the header row is the first row with a docket column (a title above it is fine).
+export function parseRows(sheet, format = null) {
+  const fmt = format && Object.keys(format.columns || {}).length ? cleanFormat(format) : null;
+  let at;
+  let head;
+  let unknown = [];
+  if (fmt) {
+    at = fmt.startRow - 2;
+    head = [];
+    for (const [k, l] of Object.entries(fmt.columns)) head[colIndex(l)] = k;
+  } else {
+    at = sheet.findIndex((r) => r.some((c) => HEADER.get(flat(c)) === 'docketNumber'));
+    if (at < 0) throw new ImportError('No "Docket No" column found. Build the column format above (field + column letter), or give the file a header row.');
+    head = sheet[at].map((c) => HEADER.get(flat(c)) || null);
+    unknown = sheet[at].filter((c, i) => cellText(c) && !head[i]).map(cellText);
+  }
   const found = [...new Set(head.filter(Boolean))];
   const rows = [];
   sheet.slice(at + 1).forEach((r, i) => {
     const values = Object.fromEntries(KEYS.map((k) => [k, '']));
     head.forEach((k, c) => {
-      if (!k || values[k]) return;
+      if (!k || values[k] || !r) return;
       values[k] = k === 'bookingDate' && r[c] !== null && r[c] !== undefined ? (toDate(r[c]) || cellText(r[c])) : cellText(r[c]);
     });
     if (KEYS.some((k) => values[k])) rows.push({ row: at + i + 2, values });
@@ -99,7 +130,7 @@ export function parseRows(sheet) {
   return { rows, found, unknown };
 }
 
-export async function readExcel(buffer) {
+export async function readExcel(buffer, format = null) {
   if (!Buffer.isBuffer(buffer) || buffer.length < 4 || buffer[0] !== 0x50 || buffer[1] !== 0x4b) throw new ImportError('Choose an Excel file (.xlsx). An old .xls file: open it in Excel and save it as .xlsx.');
   let sheet;
   try {
@@ -107,22 +138,24 @@ export async function readExcel(buffer) {
   } catch {
     throw new ImportError('This Excel file cannot be read. Save it again as .xlsx and try again.');
   }
-  return parseRows(sheet);
+  return parseRows(sheet, format);
 }
 
 // Who may import / see which rows. Admin: all rows, books at the hub. Branch: own rows and own clients.
 const own = (user) => (user.role === 'BRANCH' ? { branchId: user.branch?.id ?? -1 } : {});
 
 // What the checks need, loaded once per request
-export async function context(user) {
-  const [parties, settings] = await Promise.all([
-    prisma.party.findMany({ where: own(user), select: { id: true, name: true, isActive: true, branchId: true, fuelPercent: true, fuelAmount: true, docketCharge: true } }),
+// branch: the booking branch (its state decides CGST + SGST or IGST)
+export async function context(user, branch = null) {
+  const [parties, settings, own_] = await Promise.all([
+    prisma.party.findMany({ where: own(user), select: { id: true, name: true, isActive: true, branchId: true, gstType: true, fuelPercent: true, fuelAmount: true, docketCharge: true } }),
     getSettings(),
+    branch || bookingBranchFor(user),
   ]);
   const byName = new Map(parties.map((p) => [flat(p.name), p]));
   const rates = new Map();
   return {
-    settings, parties, byName,
+    settings, parties, byName, branchState: own_?.state || '',
     ratesOf: async (id) => (rates.has(id) ? rates.get(id) : rates.set(id, await ratesOf(id)).get(id)),
   };
 }
@@ -148,6 +181,13 @@ export async function checkRow(values, ctx, party = null) {
   const state = v.destState ? stateName(v.destState) : '';
   if (v.destState && !state) bad('destState', `"${v.destState}" is not a state of India`);
   const ewayBills = v.ewayBills ? v.ewayBills.split(/[,;/\s]+/).filter(Boolean) : [];
+  const given = {};
+  for (const k of ['amount', 'fuelCharge']) {
+    if (!v[k]) continue;
+    const n = Number(v[k].replace(/[,₹\s]|rs\.?/gi, ''));
+    if (Number.isFinite(n) && n >= 0) given[k] = n;
+    else bad(k, `"${v[k]}" is not an amount`);
+  }
 
   const body = {
     partyId: client?.id ?? 0, docketNumber: v.docketNumber, bookingDate: date || '', destState: state || '', destCity: v.destCity,
@@ -164,14 +204,26 @@ export async function checkRow(values, ctx, party = null) {
   }
   // the freight rate: the client's own rate for this place, else the one in the file, else the general one of Settings
   if (client && !missing.length && !problems.length) {
-    const terms = applyClientTerms(data, { ...ctx.settings, branchState: '' }, { rates: await ctx.ratesOf(client.id), charges: chargesOf(client) });
+    const settings = { ...ctx.settings, branchState: ctx.branchState, gstType: client.gstType ?? null };
+    const terms = applyClientTerms(data, settings, { rates: await ctx.ratesOf(client.id), charges: chargesOf(client) });
     if (terms.ownRate) data.customRate = null; // a fixed client rate always wins over the file
-    else if (calculateBooking(terms.input, terms.settings).ratePerKg === null) missing.push('customRate');
-    // a rate typed for a new place becomes the client's rate when booked: the next rows of the file to that place use it
-    else if (data.customRate !== null) (await ctx.ratesOf(client.id)).push({ state: data.destState, city: data.destCity.replace(/\s+/g, ' '), rate: data.customRate });
+    const calc = calculateBooking(terms.input, terms.settings);
+    if (calc.ratePerKg === null) missing.push('customRate');
+    else {
+      // the file's amounts must agree with ours (within ₹1); the total may be before or with GST
+      const off = (a, b) => Math.abs(a - b) > 1;
+      if (given.fuelCharge !== undefined && off(given.fuelCharge, calc.fuelCharge)) bad('fuelCharge', `Excel ${rs(given.fuelCharge)}, our fuel charge ${rs(calc.fuelCharge)}`);
+      if (given.amount !== undefined && off(given.amount, calc.totalCharge) && off(given.amount, calc.grandTotal)) {
+        bad('amount', `Excel ${rs(given.amount)}, our amount ${rs(calc.totalCharge)} before GST (${rs(calc.grandTotal)} with GST)`);
+      }
+      // a rate typed for a new place becomes the client's rate when booked: the next rows of the file to that place use it
+      if (!problems.length && !terms.ownRate && data.customRate !== null) (await ctx.ratesOf(client.id)).push({ state: data.destState, city: data.destCity.replace(/\s+/g, ' '), rate: data.customRate });
+    }
   }
   return { data, client, missing: KEYS.filter((k) => missing.includes(k)), problems };
 }
+
+const rs = (n) => `₹ ${Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 // For the preview: what would happen to each row (nothing is saved)
 export async function previewRows(rows, partyId, user) {
@@ -291,7 +343,7 @@ async function ownRow(id, user) {
 export async function completeRow(id, values, user) {
   const r = await ownRow(id, user);
   const clean = Object.fromEntries(KEYS.map((k) => [k, String(values?.[k] ?? '').trim().slice(0, 300)]));
-  const ctx = await context(user);
+  const ctx = await context(user, r.branch);
   const c = await checkRow(clean, ctx);
   let { missing, problems } = c;
   if (!missing.length && !problems.length) {
@@ -314,42 +366,20 @@ export async function deleteRow(id, user) {
   return { ok: true };
 }
 
-// The empty Excel file to fill in, with a second sheet that explains the columns
-export function template() {
-  const bold = { fontWeight: 'bold' };
-  return writeExcelFile([
-    {
-      sheet: 'Bookings',
-      columns: COLUMNS.map((c) => ({ width: Math.max(14, c.label.length + 4) })),
-      data: [COLUMNS.map((c) => ({ value: c.label + (c.required ? ' *' : ''), ...bold, backgroundColor: c.required ? '#FDE2E1' : '#E8EEF9' }))],
-    },
-    {
-      sheet: 'How to fill',
-      columns: [{ width: 24 }, { width: 12 }, { width: 90 }],
-      data: [
-        [{ value: 'Column', ...bold }, { value: 'Needed', ...bold }, { value: 'What to write', ...bold }],
-        ...COLUMNS.map((c) => [{ value: c.label }, { value: c.required ? 'Yes' : '' }, { value: HELP[c.key] }]),
-        [],
-        [{ value: 'Rows with a detail missing are still imported: they wait under Dashboard → Import pending until you fill them in. A docket that is already booked is skipped.' }],
-      ],
-    },
-  ]).toBuffer();
+// The column format of a client (or the general one, partyId null), kept for the next import
+export async function getFormat(partyId, user) {
+  const id = Number(partyId) || null;
+  if (id && !(await prisma.party.findFirst({ where: { id, ...own(user) }, select: { id: true } }))) throw new ImportError('Client not found', 404);
+  const f = await prisma.importFormat.findFirst({ where: { partyId: id } });
+  return f ? cleanFormat(f) : null;
 }
-const HELP = {
-  docketNumber: 'Our docket number (must be new)',
-  bookingDate: 'Date of booking, e.g. 05/12/2026 (day first) or a date cell',
-  client: 'Client name exactly as in Clients. Can stay empty when you choose the client on the import page',
-  destState: 'State of India, e.g. Gujarat',
-  destCity: 'City, e.g. Rajkot',
-  senderName: 'Empty = the client name',
-  receiverName: 'Receiver name',
-  invoiceNumber: 'Invoice / bill number of the goods',
-  invoiceAmount: 'Value of the goods in ₹',
-  totalBoxes: 'Number of boxes (whole number)',
-  actualWeight: 'Weight in kg',
-  customRate: "Only needed when the client has no rate for this place yet; it then becomes the client's rate. A fixed client rate always wins",
-  docketCharge: 'Docket charge in ₹ (a fixed client docket charge always wins)',
-  handlingCharge: 'Handling charge in ₹',
-  odaCharge: 'Out of delivery area charge in ₹',
-  ewayBills: '12-digit numbers, more than one separated by commas',
-};
+
+export async function saveFormat(partyId, format, user) {
+  const id = Number(partyId) || null;
+  if (id && !(await prisma.party.findFirst({ where: { id, ...own(user) }, select: { id: true } }))) throw new ImportError('Client not found', 404);
+  const data = { ...cleanFormat(format), updatedById: user.id };
+  const old = await prisma.importFormat.findFirst({ where: { partyId: id }, select: { id: true } });
+  if (old) await prisma.importFormat.update({ where: { id: old.id }, data });
+  else await prisma.importFormat.create({ data: { partyId: id, ...data } });
+  return cleanFormat(data);
+}

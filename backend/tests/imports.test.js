@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkRow, parseRows, stateName, toDate } from '../src/modules/imports/imports.service.js';
+import { checkRow, cleanFormat, colIndex, parseRows, stateName, toDate } from '../src/modules/imports/imports.service.js';
 
 test('dates as Excel gives them: date cell, day count, day-first text', () => {
   assert.equal(toDate(new Date(Date.UTC(2026, 11, 5))), '2026-12-05');
@@ -70,4 +70,24 @@ test('no rate anywhere = the rate is missing; a rate in the file fills it; a cli
   assert.deepEqual((await checkRow(full, ctx(null))).missing, ['customRate']);
   assert.deepEqual((await checkRow({ ...full, customRate: '18' }, ctx(null))).missing, []);
   assert.equal((await checkRow({ ...full, customRate: '18' }, ctx(25))).data.customRate, null);
+});
+
+test('column format: field -> letter, data from the start row', () => {
+  assert.deepEqual([colIndex('A'), colIndex('Z'), colIndex('AA'), colIndex('a1')], [0, 25, 26, -1]);
+  assert.deepEqual(cleanFormat({ columns: { bookingDate: 'a', docketNumber: 'C', receiverName: 'C', nonsense: 'D' }, startRow: '3' }), { columns: { bookingDate: 'A', docketNumber: 'C' }, startRow: 3 });
+  const sheet = [['My heading'], ['x', 'y', 'z'], ['05/12/2026', 'skip me', 'D-9', 'Om Traders']];
+  const { rows, found } = parseRows(sheet, { columns: { bookingDate: 'A', docketNumber: 'C', receiverName: 'D' }, startRow: 3 });
+  assert.deepEqual(rows, [{ row: 3, values: { ...Object.fromEntries(Object.keys(rows[0].values).map((k) => [k, ''])), bookingDate: '2026-12-05', docketNumber: 'D-9', receiverName: 'Om Traders' } }]);
+  assert.deepEqual(found.sort(), ['bookingDate', 'docketNumber', 'receiverName']);
+});
+
+test('the amount of the file must agree with ours (before or with GST), else the row waits', async () => {
+  // 12 kg x Rs 20 = 240 freight + 10% fuel 24 = 264 before GST, 311.52 with 18% GST
+  const ok = await checkRow({ ...full, amount: '264' }, ctx(20));
+  assert.deepEqual(ok.problems, []);
+  assert.deepEqual((await checkRow({ ...full, amount: '311.52' }, ctx(20))).problems, []);
+  const wrong = await checkRow({ ...full, amount: '500', fuelCharge: '30' }, ctx(20));
+  assert.deepEqual(wrong.problems.map((p) => p.key), ['fuelCharge', 'amount']);
+  assert.match(wrong.problems[1].text, /Excel ₹ 500.00, our amount ₹ 264.00 before GST \(₹ 311.52 with GST\)/);
+  assert.equal((await checkRow({ ...full, amount: 'abc' }, ctx(20))).problems[0].text, '"abc" is not an amount');
 });

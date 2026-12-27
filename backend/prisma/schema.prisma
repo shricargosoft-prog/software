@@ -276,11 +276,12 @@ model Party {
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
-  login       User?
-  bookings    Booking[]
-  rates       ClientRate[]
-  ledger      LedgerEntry[]
-  creditNotes CreditNote[]
+  login         User?
+  bookings      Booking[]
+  rates         ClientRate[]
+  ledger        LedgerEntry[]
+  creditNotes   CreditNote[]
+  importFormats ImportFormat[]
 
   @@map("parties")
 }
@@ -486,4 +487,18 @@ model BookingImport {
   @@index([branchId])
   @@index([docketNumber])
   @@map("booking_imports")
+}
+
+// The column format of an import file (field -> Excel column letter), per client; partyId null = the general one
+model ImportFormat {
+  id          Int      @id @default(autoincrement())
+  partyId     Int?     @map("party_id")
+  party       Party?   @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  columns     Json // { bookingDate: 'A', docketNumber: 'B', ... }
+  startRow    Int      @default(2) @map("start_row") // first row with data (1 = no heading row)
+  updatedById Int?     @map("updated_by_id")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([partyId])
+  @@map("import_formats")
 }
