@@ -8,7 +8,8 @@ Run (from this folder):
   blender -b -P build_scene.py -- --assets <dir> --out hero.png [--preview] [--save scene.blend]
 
 <dir> must contain: sky.hdr (Poly Haven, CC0), concrete_diff.jpg / concrete_rough.jpg /
-concrete_nor_gl.jpg (Poly Haven "concrete_floor_worn_001", CC0), zalando800.ttf (Zalando Sans 800, OFL).
+concrete_nor_gl.jpg (Poly Haven "concrete_floor_worn_001", CC0), zalando800.ttf (Zalando Sans 800, OFL),
+emblem.png (our emblem, frontend/public/brand/emblem.svg made into a 2048 px PNG, e.g. qlmanage -t -s 2048).
 """
 import math
 import os
@@ -477,16 +478,18 @@ FONT = bpy.data.fonts.load(os.path.join(ASSETS, 'zalando800.ttf'))
 YS = Y0 - 0.006  # just in front of the side wall
 text('brand_name', 'SHREE EXPRESS', 0.82, (-2.35, YS, 2.62), M['text'], spacing=0.96)
 text('brand_cargo', 'CARGO', 0.82, (-2.35, YS, 1.78), M['brand'], spacing=0.96)
-text('brand_tag', 'AHMEDABAD  ·  ALL INDIA', 0.17, (0.75, YS, 1.86), M['text'], spacing=1.1)
-# logo tile: orange rounded square with a white parcel
-logo = box('logo_tile', (1.15, 0.02, 1.15), (-3.05, Y0 - 0.012, 2.6), M['brand'], bevel=0.16, segments=6)
-logo.scale = (1, 1, 1)
-# parcel mark on the tile (three faces of a box)
-cx, cz, s, yy = -3.05, 2.6, 0.42, Y0 - 0.026
-top = [(cx, yy, cz + s), (cx + s * 0.95, yy, cz + s * 0.47), (cx, yy, cz - 0.02), (cx - s * 0.95, yy, cz + s * 0.47)]
-quad('parcel_top', [(x, y, z) for x, y, z in top], M['white'])
-quad('parcel_left', [(cx - s * 0.95, yy, cz + s * 0.4), (cx - 0.03, yy, cz - 0.08), (cx - 0.03, yy, cz - s * 1.05), (cx - s * 0.95, yy, cz - s * 0.55)], M['white'])
-quad('parcel_right', [(cx + s * 0.95, yy, cz + s * 0.4), (cx + 0.03, yy, cz - 0.08), (cx + 0.03, yy, cz - s * 1.05), (cx + s * 0.95, yy, cz - s * 0.55)], M['white'])
+text('brand_tag', 'BHIWANDI  ·  ALL INDIA', 0.17, (0.75, YS, 1.86), M['text'], spacing=1.1)
+# company emblem (frontend/public/brand/emblem.svg as emblem.png) on a white rounded plate
+box('logo_tile', (1.2, 0.02, 1.2), (-3.05, Y0 - 0.012, 2.6), M['white'], bevel=0.12, segments=6)
+M['emblem'] = principled('emblem', '#ffffff', rough=0.8)
+_n = M['emblem'].node_tree.nodes
+_img = _n.new('ShaderNodeTexImage')
+_img.image = bpy.data.images.load(os.path.join(ASSETS, 'emblem.png'))
+_img.interpolation = 'Cubic'
+M['emblem'].node_tree.links.new(_img.outputs['Color'], _n['Principled BSDF'].inputs['Base Color'])
+bpy.ops.mesh.primitive_plane_add(size=1.04, location=(-3.05, Y0 - 0.024, 2.6), rotation=(math.radians(90), 0, 0))
+bpy.context.active_object.name = 'emblem'
+bpy.context.active_object.data.materials.append(M['emblem'])
 # orange stripe along the bottom of the container + docket/website line
 box('c_stripe', (CX1 - CX0 - 0.3, 0.01, 0.16), ((CX0 + CX1) / 2, Y0 - 0.008, 1.5), M['brand'])
 # small text on the cab door

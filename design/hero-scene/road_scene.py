@@ -5,7 +5,7 @@ Jamnagar → Rajkot → Ahmedabad → Vadodara → Surat, then "ALL OVER INDIA D
 The website scrubs these frames with the scroll (pre-rendered; no live 3D in the browser).
 
   blender -b -P road_scene.py -- --assets <road dir> --hero-assets <hero dir> --frames <outdir>
-          [--start 0 --end 239] [--only 0,60] [--test] [--save road.blend] [--no-render]
+          [--start 0 --end 299] [--only 0,60] [--test] [--save road.blend] [--no-render]
 
 <road dir>: Poly Haven CC0 asphalt_02_{diff,rough,nor_gl}_2k.jpg, brown_mud_dry_{diff,rough,nor_gl}_2k.jpg,
             tree/island_tree_02_1k.gltf (+ .bin + textures/), zalando800.ttf (Zalando Sans 800, OFL)
@@ -28,7 +28,7 @@ ROAD = os.path.abspath(arg('--assets', '.'))
 HERO = os.path.abspath(arg('--hero-assets', ROAD))
 FRAMES_DIR = arg('--frames', os.path.join(HERE, 'road_frames'))
 TEST = '--test' in argv
-N = 240                                   # frames in the story (~1.8 m of travel per frame: reads as motion)
+N = 300                                   # frames in the story (~1.5 m of travel per frame: reads as motion)
 START, END = int(arg('--start', 0)), int(arg('--end', N - 1))
 ONLY = [int(x) for x in arg('--only', '').split(',') if x != '']
 
@@ -342,14 +342,15 @@ FACE_PX = (math.radians(90), 0, math.radians(90))   # text facing +X (towards th
 def gantry(name, dist):
     """overhead green sign across our carriageway with the city name"""
     x = -dist
-    for y in (-1.95, -9.6):
-        cylinder(f'g_post_{name}_{y}', 0.22, 8.2, (x, y, 4.1), M['steel'], verts=20)
-    box(f'g_beam_{name}', (0.35, 8.4, 0.35), (x, -5.75, 7.9), M['steel'])
-    box(f'g_board_{name}', (0.12, 7.6, 2.7), (x + 0.2, -5.6, 6.5), M['sign_green'], bevel=0.04)
-    box(f'g_border_{name}', (0.1, 7.3, 2.4), (x + 0.24, -5.6, 6.5), M['sign_white'])
-    box(f'g_inner_{name}', (0.1, 7.15, 2.25), (x + 0.27, -5.6, 6.5), M['sign_green'])
-    font_text(f'g_text_{name}', name, 1.25 if len(name) < 9 else 1.05, (x + 0.34, -5.6, 6.62), FACE_PX, M['sign_white'])
-    box(f'g_arrow_{name}', (0.05, 0.12, 0.55), (x + 0.33, -5.6, 5.72), M['sign_white'])
+    # big board, big letters: it has to stay readable in a moving, scrubbed frame
+    for y in (-1.95, -10.3):
+        cylinder(f'g_post_{name}_{y}', 0.24, 9.6, (x, y, 4.8), M['steel'], verts=20)
+    box(f'g_beam_{name}', (0.38, 8.9, 0.38), (x, -6.1, 9.3), M['steel'])
+    box(f'g_board_{name}', (0.12, 9.6, 3.6), (x + 0.2, -6.1, 7.5), M['sign_green'], bevel=0.04)
+    box(f'g_border_{name}', (0.1, 9.3, 3.3), (x + 0.24, -6.1, 7.5), M['sign_white'])
+    box(f'g_inner_{name}', (0.1, 9.1, 3.1), (x + 0.27, -6.1, 7.5), M['sign_green'])
+    font_text(f'g_text_{name}', name, min(1.9, 8.4 / (len(name) * 0.68)), (x + 0.34, -6.1, 7.75), FACE_PX, M['sign_white'])
+    box(f'g_arrow_{name}', (0.05, 0.14, 0.6), (x + 0.33, -6.1, 6.45), M['sign_white'])
 for name, dist, _ in CITIES:
     gantry(name, dist)
 
@@ -440,16 +441,16 @@ def smooth(x):
     x = max(0.0, min(1.0, x))
     return x * x * (3 - 2 * x)
 
-# frame plan (N = 240): the engine starts (smoke), the truck pulls away and passes the five signs ~30 frames
+# frame plan (N = 300): the engine starts (smoke), the truck pulls away and passes the five signs ~30 frames
 # apart, the camera slows to a stop and turns down the road, the truck drives off, the letters rise behind it.
-ACC0, ACC1 = 14, 50            # the truck pulls away
-SURAT_F = 160                  # the truck's nose reaches the last sign here
-CAM_STOP0, CAM_STOP1 = 166, 198
+ACC0, ACC1 = 18, 62            # the truck pulls away
+SURAT_F = 200                  # the truck's nose reaches the last sign here
+CAM_STOP0, CAM_STOP1 = 208, 248
 NOSE = 6.3                     # truck origin → front bumper
-RISE0, RISE_STEP, RISE_LEN = 200, 7, 26            # letters: first line starts, the next one later, duration
-SMOKE_BORN0, SMOKE_EVERY = 4, 3.2
+RISE0, RISE_STEP, RISE_LEN = 250, 9, 32            # letters: first line starts, the next one later, duration
+SMOKE_BORN0, SMOKE_EVERY = 5, 4.0
 def smoke_plan(i):                 # (life, strength): dark short puffs at the start, then a light trail
-    return (24, 2.4) if i < 4 else (36, 0.8)
+    return (30, 2.4) if i < 4 else (45, 0.8)
 TRUCK_Y = -7.2
 def speed_shape(f):
     return smooth((f - ACC0) / (ACC1 - ACC0))
@@ -485,9 +486,9 @@ for i in range(36):
 
 # dust where each line of letters breaks through the road: (born, life, strength, x, y)
 random.seed(44)
-DUST_PLAN = [(204 + j * 1.4, 24, 3.2, LETTER_X + random.uniform(-0.6, 1.8), TRUCK_Y + 1.5 + (j - 2.5) * 4.6 + random.uniform(-1, 1))
+DUST_PLAN = [(255 + j * 1.75, 30, 3.2, LETTER_X + random.uniform(-0.6, 1.8), TRUCK_Y + 1.5 + (j - 2.5) * 4.6 + random.uniform(-1, 1))
              for j in range(6)] + \
-            [(215 + j * 2.0, 20, 2.6, LETTER_X + random.uniform(-0.6, 1.8), TRUCK_Y + 1.5 + (j - 2.5) * 3.8 + random.uniform(-1, 1))
+            [(269 + j * 2.5, 25, 2.6, LETTER_X + random.uniform(-0.6, 1.8), TRUCK_Y + 1.5 + (j - 2.5) * 3.8 + random.uniform(-1, 1))
              for j in range(6)]
 
 cam_data = bpy.data.cameras.new('cam')
@@ -516,7 +517,7 @@ def pose(f):
     # at the end the camera swings round to face the road ahead, where the letters rise
     end_pos = Vector((LETTER_X + 22, TRUCK_Y - 1.6, 3.5))
     end_look = Vector((LETTER_X, TRUCK_Y + 1.5, 3.7))
-    k = smooth((f - CAM_STOP0) / (CAM_STOP1 - CAM_STOP0 + 6))
+    k = smooth((f - CAM_STOP0) / (CAM_STOP1 - CAM_STOP0 + 8))
     cam.location = chase_pos.lerp(end_pos, k)
     look = chase_look.lerp(end_look, k)
     q = (look - cam.location).to_track_quat('-Z', 'Y')
@@ -534,17 +535,17 @@ def pose(f):
         life, strength = smoke_plan(i)
         age = f - born
         a = min(max(age, 0.0), life)
-        r = 0.35 + 0.12 * a
+        r = 0.35 + 0.096 * a
         spot = Vector((-truck_dist(born), TRUCK_Y, 0)) + STACK_TOP
-        pf.location = spot + Vector((0.08 * a, -0.03 * a, 0.06 * a + r * 0.6))
+        pf.location = spot + Vector((0.064 * a, -0.024 * a, 0.048 * a + r * 0.6))
         pf.scale = (r, r, r * 0.9)
         pf.hide_render = not (0 <= age <= life)
         set_density(pf, strength * (1 - a / life) ** 2.0)
     for dp, (born, life, strength, x0, y0) in zip(DUST, DUST_PLAN):
         age = f - born
         a = min(max(age, 0.0), life)
-        r = 0.9 + 0.16 * a
-        dp.location = (x0 + 0.06 * a, y0, 0.15 + 0.03 * a + r * 0.32)
+        r = 0.9 + 0.128 * a
+        dp.location = (x0 + 0.048 * a, y0, 0.15 + 0.024 * a + r * 0.32)
         dp.scale = (r, r * 1.4, r * 0.6)
         dp.hide_render = not (0 <= age <= life)
         set_density(dp, strength * (1 - a / life) ** 1.6)
@@ -578,7 +579,7 @@ r.resolution_x, r.resolution_y = (640, 360) if TEST else (1280, 720)
 r.resolution_percentage = 100
 r.use_persistent_data = True
 r.use_motion_blur = True
-r.motion_blur_shutter = 0.35       # blur over a third of the step: bridges frame to frame, signs stay readable
+r.motion_blur_shutter = 0.2        # a little blur for speed; signs and buildings stay sharp and readable
 scene.view_settings.view_transform = 'AgX'
 scene.view_settings.look = 'AgX - Punchy'
 scene.view_settings.exposure = -0.15

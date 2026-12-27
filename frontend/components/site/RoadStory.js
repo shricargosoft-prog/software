@@ -8,25 +8,26 @@ import { useEffect, useRef, useState } from 'react';
 //
 // Smooth playback:
 // - the frame on screen glides after the scroll position, so mouse-wheel steps don't jump;
-// - between two frames the next one is faded in, so motion never stops between frames;
+// - between two frames the next one is faded in while moving; at rest it settles on one sharp frame;
 // - frames are downloaded early (coarse pass first) and decoded off the main thread, a little ahead of you;
 // - React re-renders only when the city / ending / hint changes, never per frame.
-const FRAMES = 240;
-const VERSION = 2; // bump when the frames are re-rendered (they are cached for a year)
+const FRAMES = 300;
+const VERSION = 4; // bump when the frames are re-rendered (they are cached for a year)
 const src = (size, i) => `/road/${size}/r_${String(i).padStart(3, '0')}.webp?v=${VERSION}`;
 // frame where the truck passes each city's sign (road_scene.py prints them: "TIMING city …")
 const CITIES = [
   { name: 'Jamnagar', at: 0 },
-  { name: 'Rajkot', at: 71 },
-  { name: 'Ahmedabad', at: 101 },
-  { name: 'Vadodara', at: 131 },
-  { name: 'Surat', at: 160 },
+  { name: 'Rajkot', at: 89 },
+  { name: 'Ahmedabad', at: 126 },
+  { name: 'Vadodara', at: 163 },
+  { name: 'Surat', at: 200 },
 ];
-const CITY_LEAD = 12; // a city is "now" while its sign is coming up, a little before the truck passes it
-const SWING = [166, 204]; // the camera slows down and turns towards the road ahead (road_scene.py)
-const END_TEXT_FROM = 204; // the letters start breaking through the road
+const CITY_LEAD = 15; // a city is "now" while its sign is coming up, a little before the truck passes it
+const SWING = [208, 256]; // the camera slows down and turns towards the road ahead (road_scene.py)
+const END_TEXT_FROM = 255; // the letters start breaking through the road
 const HOLD = 0.06; // the last part of the scroll rests on the final frame
 const FOLLOW = 11; // how quickly the frame on screen catches up with the scroll (per second)
+const SETTLE_MS = 120; // scrolling stopped this long: settle on one whole frame (no half-mixed picture at rest)
 const AHEAD = 12; // decoded frames kept ready in the direction you scroll…
 const BEHIND = 4; // …and behind you
 const KEEP = 18; // decoded frames further away than this are released
@@ -78,6 +79,7 @@ export default function RoadStory() {
     let cssW = 0;
     let cssH = 0;
     let uiNow = { city: 0, ending: false, hint: true };
+    let lastScroll = 0;
 
     const allowed = (i) => (reduce.matches ? i === FRAMES - 1 : !lite || i % 4 === 0 || i === FRAMES - 1);
 
@@ -253,12 +255,14 @@ export default function RoadStory() {
       raf = 0;
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
       last = now;
-      const gap = target - cur;
-      cur = Math.abs(gap) < 0.01 ? target : cur + gap * (1 - Math.exp(-FOLLOW * dt));
+      const resting = now - lastScroll > SETTLE_MS;
+      const goal = resting ? Math.round(target) : target;
+      const gap = goal - cur;
+      cur = Math.abs(gap) < (resting ? 0.02 : 0.01) ? goal : cur + gap * (1 - Math.exp(-FOLLOW * dt));
       ensure();
       draw();
       syncUi();
-      if (cur !== target) raf = requestAnimationFrame(tick);
+      if (cur !== goal || !resting) raf = requestAnimationFrame(tick);
       else last = 0;
     };
     function kick() {
@@ -272,6 +276,7 @@ export default function RoadStory() {
       target = reduce.matches ? FRAMES - 1 : Math.min(1, p / (1 - HOLD)) * (FRAMES - 1);
     };
     const onScroll = () => {
+      lastScroll = performance.now();
       measure();
       kick();
     };
@@ -285,7 +290,7 @@ export default function RoadStory() {
       visible = e.isIntersecting;
       if (visible && !was) {
         measure();
-        cur = target;
+        cur = Math.round(target);
         drawn = '';
         kick();
       }
@@ -304,7 +309,7 @@ export default function RoadStory() {
     const onReduce = () => {
       setReduced(reduce.matches);
       measure();
-      cur = target;
+      cur = Math.round(target);
       drawn = '';
       orderPos = 0;
       pump();
@@ -312,7 +317,7 @@ export default function RoadStory() {
     };
     setReduced(reduce.matches);
     measure();
-    cur = target;
+    cur = Math.round(target);
     window.addEventListener('scroll', onScroll, { passive: true });
     reduce.addEventListener('change', onReduce);
     return () => {
