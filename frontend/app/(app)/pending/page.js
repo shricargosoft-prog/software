@@ -10,7 +10,7 @@ import { apiSWR, formatDate, formatINR } from '@/lib/api';
 
 const TYPES = {
   drs: { label: 'DRS pending', sub: 'Parcels in the godown. Their DRS is not made yet.', since: 'In godown', href: '/drs', action: 'Make DRS', none: 'No DRS is pending.' },
-  pod: { label: 'POD pending', sub: 'Parcels out for delivery. Their POD is not uploaded yet.', since: 'Out for', href: '/pod', action: 'Upload POD', none: 'No POD is pending.' },
+  pod: { label: 'POD pending', sub: 'Parcels out for delivery or with a crossing transport. Their POD is not uploaded yet.', since: 'Out for', href: '/pod', action: 'Upload POD', none: 'No POD is pending.' },
 };
 
 const dayNo = (d) => Math.floor((new Date(d).getTime() + 5.5 * 3_600_000) / 86_400_000); // day in India
@@ -93,7 +93,7 @@ function Pending() {
               <thead>
                 <tr>
                   <th>Docket</th><th>Booked on</th><th>{t.since}</th><th>Receiver</th><th>To</th><th className="num">Boxes</th>
-                  {type === 'pod' && <><th>DRS</th><th>Delivery person</th></>}
+                  {type === 'pod' && <><th>DRS / Crossing</th><th>Delivery person / transport</th></>}
                   <th className="num">To Pay (collect)</th>{isAdmin && !branch && <th>Branch</th>}<th>Status</th><th />
                 </tr>
               </thead>

@@ -300,7 +300,7 @@ input.changed { border-color: #f79009; background: #fffaeb; }
 .status-pill { font-weight: 700; font-size: 14px; padding: 6px 14px; border-radius: 20px; background: #eef4ff; color: #1f3f7a; }
 .status-pill.status-delivered { background: var(--success-bg); color: var(--success); }
 .status-pill.status-delivery_failed, .status-pill.status-cancelled { background: var(--danger-bg); color: var(--danger); }
-.status-pill.status-out_for_delivery { background: #fff7ed; color: #c2410c; }
+.status-pill.status-out_for_delivery, .status-pill.status-crossing { background: #fff7ed; color: #c2410c; }
 .track-route { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 28px; margin: 18px 0; padding: 14px 0; border-top: 1px solid #f2f4f7; border-bottom: 1px solid #f2f4f7; }
 .track-route > div { display: flex; flex-direction: column; gap: 2px; }
 .route-arrow { font-size: 22px; color: #f97316; }
@@ -558,7 +558,7 @@ input.changed { border-color: #f79009; background: #fffaeb; }
 .chip-topay { background: var(--danger-bg); color: var(--danger); }
 .chip-account { background: #eef4ff; color: #1f3f7a; }
 .chip-booked { background: #eef4ff; color: #1f3f7a; }
-.chip-outward, .chip-inward, .chip-out_for_delivery { background: var(--warn-bg); color: var(--warn); }
+.chip-outward, .chip-inward, .chip-out_for_delivery, .chip-crossing { background: var(--warn-bg); color: var(--warn); }
 .chip-delivered { background: var(--success-bg); color: var(--success); }
 .chip-delivery_failed, .chip-cancelled { background: var(--danger-bg); color: var(--danger); }
 .code-pill { display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: .04em; padding: 1px 6px; border-radius: 4px; background: #eaecf0; color: #475467; vertical-align: middle; }

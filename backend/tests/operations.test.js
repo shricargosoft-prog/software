@@ -14,7 +14,7 @@ test('a parcel can leave only from the branch that has it', () => {
 });
 
 test('parcels on the road, delivered or cancelled cannot be sent again', () => {
-  for (const [currentStatus, words] of [['OUTWARD', /Inward first/], ['OUT_FOR_DELIVERY', /out for delivery/], ['DELIVERED', /delivered/], ['CANCELLED', /cancelled/]]) {
+  for (const [currentStatus, words] of [['OUTWARD', /Inward first/], ['OUT_FOR_DELIVERY', /out for delivery/], ['CROSSING', /crossing/], ['DELIVERED', /delivered/], ['CANCELLED', /cancelled/]]) {
     assert.match(whyNotReady({ ...b, currentStatus }, 1), words);
   }
 });
@@ -22,17 +22,18 @@ test('parcels on the road, delivered or cancelled cannot be sent again', () => {
 test('manifest numbers and photo check', () => {
   assert.equal(manifestNumber({ type: 'DRS', id: 7 }), 'DRS-0007');
   assert.equal(manifestNumber({ type: 'OUTWARD', id: 12345 }), 'OUT-12345');
+  assert.equal(manifestNumber({ type: 'CROSSING', id: 3 }), 'CRS-0003');
   assert.equal(isJpeg(Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(200)])), true);
   assert.equal(isJpeg(Buffer.from('<svg onload=alert(1)>'.repeat(20))), false);
   assert.equal(isJpeg({}), false);
 });
 
 test('pending: DRS = in the godown of the branch that has the parcel, POD = out for delivery', () => {
-  assert.deepEqual(pendingWhere('pod', null), { currentStatus: { in: ['OUT_FOR_DELIVERY'] } });
+  assert.deepEqual(pendingWhere('pod', null), { currentStatus: { in: ['OUT_FOR_DELIVERY', 'CROSSING'] } });
   const drs = pendingWhere('drs', 2);
   assert.deepEqual(drs.OR, [{ currentBranchId: 2 }, { currentBranchId: null, branchId: 2 }]);
   // exactly the parcels that can go on a DRS
-  for (const currentStatus of ['BOOKED', 'INWARD', 'DELIVERY_FAILED', 'OUTWARD', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED']) {
+  for (const currentStatus of ['BOOKED', 'INWARD', 'DELIVERY_FAILED', 'OUTWARD', 'OUT_FOR_DELIVERY', 'CROSSING', 'DELIVERED', 'CANCELLED']) {
     assert.equal(drs.currentStatus.in.includes(currentStatus), whyNotReady({ ...b, currentStatus }, 1) === '', currentStatus);
   }
 });

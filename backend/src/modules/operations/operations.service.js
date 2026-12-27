@@ -1,4 +1,4 @@
-// Moving parcels: outward (to another branch) -> inward -> DRS (out for delivery) -> POD (delivered) or failed attempt.
+// Moving parcels: outward (to another branch) -> inward -> DRS (out for delivery) or crossing (third-party transport) -> POD (delivered) or failed attempt.
 // Only the branch that has the parcel can move it on.
 import { prisma } from '../../db.js';
 import { getHubBranch } from '../branches/branches.service.js';
@@ -16,7 +16,10 @@ export const FAIL_REASONS = ['Receiver not available', 'Premises closed', 'Addre
 const READY = ['BOOKED', 'INWARD', 'DELIVERY_FAILED']; // in the godown: can be sent or delivered
 const atBranch = (id) => ({ OR: [{ currentBranchId: id }, { currentBranchId: null, branchId: id }] });
 const place = (b) => `${b.city}, ${b.state}`;
-export const manifestNumber = (m) => `${m.type === 'DRS' ? 'DRS' : 'OUT'}-${String(m.id).padStart(4, '0')}`;
+const PREFIX = { DRS: 'DRS', CROSSING: 'CRS', OUTWARD: 'OUT' };
+export const manifestNumber = (m) => `${PREFIX[m.type] || 'OUT'}-${String(m.id).padStart(4, '0')}`;
+const AWAY = ['OUT_FOR_DELIVERY', 'CROSSING']; // with the delivery person or the transport: waiting for POD
+const DELIVERY = ['DRS', 'CROSSING'];
 
 const docketSelect = {
   id: true, docketNumber: true, bookingDate: true, receiverName: true, destCity: true, destState: true, totalBoxes: true, actualWeight: true,
@@ -53,6 +56,7 @@ export function whyNotReady(b, branchId) {
   if (b.currentStatus === 'DELIVERED') return `${no} is already delivered`;
   if (b.currentStatus === 'CANCELLED') return `${no} is cancelled`;
   if (b.currentStatus === 'OUT_FOR_DELIVERY') return `${no} is already out for delivery`;
+  if (b.currentStatus === 'CROSSING') return `${no} is already handed to a transport (crossing)`;
   if (b.currentStatus === 'OUTWARD') return `${no} is in transit. Do its Inward first`;
   if (holder !== branchId) return `${no} is at ${b.currentBranch?.name || b.branch?.name || 'another branch'}, not here`;
   return '';
@@ -80,12 +84,21 @@ export async function createManifest(type, body, branch, user) {
   if (!ids.length || ids.some((n) => !Number.isInteger(n) || n < 1)) throw new OpsError('Scan at least one docket');
   if (ids.length > 500) throw new OpsError('At most 500 dockets at a time');
   const personName = text(body.personName);
+  const partnerName = type === 'CROSSING' ? text(body.partnerName) : null;
+  let charge = null;
   let toBranch = null;
   if (type === 'OUTWARD') {
     const id = Number(body.toBranchId);
     toBranch = Number.isInteger(id) && id > 0 ? await prisma.branch.findUnique({ where: { id } }) : null;
     if (!toBranch?.isActive) throw new OpsError('Select the branch to send to');
     if (toBranch.id === branch.id) throw new OpsError('Select another branch, not your own');
+  } else if (type === 'CROSSING') {
+    if (!partnerName) throw new OpsError('Enter the transport name');
+    if (body.charge !== undefined && body.charge !== null && String(body.charge).trim() !== '') {
+      charge = Number(body.charge);
+      if (!Number.isFinite(charge) || charge < 0 || charge > 10_000_000) throw new OpsError('Enter a correct crossing charge');
+      charge = Math.round(charge * 100) / 100;
+    }
   } else if (!personName) throw new OpsError('Enter the delivery person name');
 
   return prisma.$transaction(async (tx) => {
@@ -93,18 +106,20 @@ export async function createManifest(type, body, branch, user) {
     if (bookings.length !== ids.length) throw new OpsError('A docket was deleted meanwhile. Remove it and try again', 409);
     const problem = bookings.map((b) => whyNotReady(b, branch.id)).find(Boolean);
     if (problem) throw new OpsError(problem, 409);
-    const status = type === 'DRS' ? 'OUT_FOR_DELIVERY' : 'OUTWARD';
+    const status = { DRS: 'OUT_FOR_DELIVERY', CROSSING: 'CROSSING' }[type] || 'OUTWARD';
     // the same conditions again: another counter may have moved a docket in this very moment
     const { count } = await tx.booking.updateMany({
       where: { id: { in: ids }, currentStatus: { in: READY }, ...atBranch(branch.id) }, data: { currentStatus: status, currentBranchId: branch.id },
     });
     if (count !== ids.length) throw new OpsError('A docket was moved by someone else. Please check and try again', 409);
+    // public tracking: a crossing never names the transport
     await tx.trackingEvent.createMany({
       data: ids.map((bookingId) => ({ bookingId, status, location: place(branch), note: toBranch ? `Sent to ${toBranch.city}` : null, createdById: user.id })),
     });
     const m = await tx.manifest.create({
       data: {
         type, branchId: branch.id, toBranchId: toBranch?.id ?? null, personName, phone: text(body.phone, 30), vehicleNumber: text(body.vehicleNumber, 30), createdById: user.id,
+        partnerName, partnerLr: type === 'CROSSING' ? text(body.partnerLr, 60) : null, partnerCity: type === 'CROSSING' ? text(body.partnerCity, 60) : null, charge,
         items: { create: ids.map((bookingId) => ({ bookingId })) },
       },
     });
@@ -115,43 +130,44 @@ export async function createManifest(type, body, branch, user) {
 export async function recentManifests(type, branch) {
   const rows = await prisma.manifest.findMany({
     where: { type, branchId: branch.id }, orderBy: { id: 'desc' }, take: 20,
-    select: { id: true, type: true, createdAt: true, personName: true, vehicleNumber: true, toBranch: { select: { name: true } }, items: { select: { receivedAt: true, booking: { select: { currentStatus: true } } } } },
+    select: { id: true, type: true, createdAt: true, personName: true, vehicleNumber: true, partnerName: true, partnerLr: true, partnerCity: true, charge: true, toBranch: { select: { name: true } }, items: { select: { receivedAt: true, booking: { select: { currentStatus: true } } } } },
   });
   return rows.map(({ items, ...m }) => ({
-    ...m, number: manifestNumber(m), count: items.length,
-    done: items.filter((i) => (type === 'DRS' ? i.booking.currentStatus === 'DELIVERED' : i.receivedAt)).length,
+    ...m, charge: m.charge === null ? null : Number(m.charge), number: manifestNumber(m), count: items.length,
+    done: items.filter((i) => (DELIVERY.includes(type) ? i.booking.currentStatus === 'DELIVERED' : i.receivedAt)).length,
   }));
 }
 
 const undoSelect = { id: true, docketNumber: true, branchId: true, currentBranchId: true, trackingEvents: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, status: true, createdAt: true } } };
 
-// Undoes "out for delivery": the parcel is in the godown again with its earlier status, and that tracking step is removed
-async function backToGodown(tx, b) {
-  const step = b.trackingEvents.find((e) => e.status === 'OUT_FOR_DELIVERY');
+// Undoes "out for delivery" / "crossing": the parcel is in the godown again with its earlier status, and that tracking step is removed
+async function backToGodown(tx, b, from = 'OUT_FOR_DELIVERY') {
+  const step = b.trackingEvents.find((e) => e.status === from);
   const status = b.trackingEvents.find((e) => READY.includes(e.status))?.status || (b.currentBranchId && b.currentBranchId !== b.branchId ? 'INWARD' : 'BOOKED');
-  const { count } = await tx.booking.updateMany({ where: { id: b.id, currentStatus: 'OUT_FOR_DELIVERY' }, data: { currentStatus: status } });
+  const { count } = await tx.booking.updateMany({ where: { id: b.id, currentStatus: from }, data: { currentStatus: status } });
   if (!count) throw new OpsError(`Docket ${b.docketNumber} was just updated by someone else. Please try again`, 409);
   if (step) await tx.trackingEvent.delete({ where: { id: step.id } });
   return status;
 }
 
-// Deletes a DRS made by mistake. Parcels still out for delivery on it go back to the godown as they were before
-// (that tracking step is removed too); delivered and failed ones keep their status and POD.
+// Deletes a DRS or crossing made by mistake. Parcels still out for delivery / with the transport go back to the godown as
+// they were before (that tracking step is removed too); delivered and failed ones keep their status and POD.
 export async function deleteDrs(id, user) {
   return prisma.$transaction(async (tx) => {
     const m = Number.isInteger(id) && id > 0
-      ? await tx.manifest.findFirst({ where: { id, type: 'DRS', ...(user.role === 'BRANCH' ? { branchId: user.branch?.id ?? -1 } : {}) }, select: { id: true, type: true } })
+      ? await tx.manifest.findFirst({ where: { id, type: { in: DELIVERY }, ...(user.role === 'BRANCH' ? { branchId: user.branch?.id ?? -1 } : {}) }, select: { id: true, type: true } })
       : null;
-    if (!m) throw new OpsError('DRS not found. It may be deleted already', 404);
+    if (!m) throw new OpsError('Not found. It may be deleted already', 404);
+    const from = m.type === 'CROSSING' ? 'CROSSING' : 'OUT_FOR_DELIVERY';
     const out = await tx.booking.findMany({
       where: {
-        currentStatus: 'OUT_FOR_DELIVERY',
-        // a later DRS has the parcel now: leave it there
-        manifestItems: { some: { manifestId: id }, none: { manifestId: { gt: id }, manifest: { type: 'DRS' } } },
+        currentStatus: from,
+        // a later DRS / crossing has the parcel now: leave it there
+        manifestItems: { some: { manifestId: id }, none: { manifestId: { gt: id }, manifest: { type: { in: DELIVERY } } } },
       },
       select: undoSelect,
     });
-    for (const b of out) await backToGodown(tx, b);
+    for (const b of out) await backToGodown(tx, b, from);
     await tx.manifest.delete({ where: { id } });
     return { number: manifestNumber(m), returned: out.length };
   }, { timeout: 30_000 });
@@ -165,7 +181,7 @@ export async function getManifest(id, user) {
     include: { branch: { select: { name: true, city: true, state: true, phone: true } }, toBranch: { select: { name: true, city: true, state: true } }, items: { orderBy: { id: 'asc' }, select: { booking: { select: docketSelect } } } },
   });
   if (!m) throw new OpsError('Manifest not found', 404);
-  return { ...m, number: manifestNumber(m), items: m.items.map((i) => card(i.booking)) };
+  return { ...m, charge: m.charge === null ? null : Number(m.charge), number: manifestNumber(m), items: m.items.map((i) => card(i.booking)) };
 }
 
 // Manifests on the way to this branch (with what is still missing), and parcels that came here by mistake
@@ -215,24 +231,25 @@ export async function receive(docket, branch, user) {
   return { docket: { ...card(b), status: 'INWARD' }, number: item ? manifestNumber(item.manifest) : null, extra, meantFor: extra ? item.manifest.toBranch?.name : null };
 }
 
-// Parcels with the delivery person now, waiting for POD
+// The DRS / crossing that has the parcel now: its number and who took it
+const sheetSelect = { where: { manifest: { type: { in: DELIVERY } } }, orderBy: { id: 'desc' }, take: 1, select: { manifest: { select: { id: true, type: true, personName: true, partnerName: true, partnerLr: true } } } };
+const sheet = (m) => ({ drs: m ? manifestNumber(m) : '', personName: (m?.type === 'CROSSING' ? m.partnerName : m?.personName) || '', partnerLr: m?.partnerLr || '' });
+
+// Parcels with the delivery person or the crossing transport now, waiting for POD
 export async function outForDelivery(branch) {
   const rows = await prisma.booking.findMany({
-    where: { currentStatus: 'OUT_FOR_DELIVERY', ...atBranch(branch.id) }, orderBy: { updatedAt: 'desc' }, take: 300,
-    select: { ...docketSelect, manifestItems: { where: { manifest: { type: 'DRS' } }, orderBy: { id: 'desc' }, take: 1, select: { manifest: { select: { id: true, type: true, personName: true } } } } },
+    where: { currentStatus: { in: AWAY }, ...atBranch(branch.id) }, orderBy: { updatedAt: 'desc' }, take: 300,
+    select: { ...docketSelect, manifestItems: sheetSelect },
   });
-  return rows.map((b) => {
-    const m = b.manifestItems[0]?.manifest;
-    return { ...card(b), drs: m ? manifestNumber(m) : '', personName: m?.personName || '' };
-  });
+  return rows.map((b) => ({ ...card(b), ...sheet(b.manifestItems[0]?.manifest) }));
 }
 
 // Work still to do, for the dashboard and its lists. branchId = the branch that has the parcel now (null = all).
 //   drs: in a godown, not on a DRS yet (the same parcels as "In this godown" on the DRS page)
-//   pod: out for delivery, POD photo not uploaded yet
+//   pod: out for delivery or crossing, POD photo not uploaded yet
 // Every open docket counts, whatever month it was booked in.
 export const PENDING = ['drs', 'pod'];
-export const pendingWhere = (type, branchId) => ({ currentStatus: { in: type === 'pod' ? ['OUT_FOR_DELIVERY'] : READY }, ...(branchId ? atBranch(branchId) : {}) });
+export const pendingWhere = (type, branchId) => ({ currentStatus: { in: type === 'pod' ? AWAY : READY }, ...(branchId ? atBranch(branchId) : {}) });
 
 export async function pendingCounts(branchId) {
   const [drs, pod] = await Promise.all(PENDING.map((type) => prisma.booking.count({ where: pendingWhere(type, branchId) })));
@@ -248,7 +265,7 @@ export async function pendingList(type, branchId) {
       select: {
         ...docketSelect,
         trackingEvents: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1, select: { createdAt: true } },
-        manifestItems: { where: { manifest: { type: 'DRS' } }, orderBy: { id: 'desc' }, take: 1, select: { manifest: { select: { id: true, type: true, personName: true } } } },
+        manifestItems: sheetSelect,
       },
     }),
   ]);
@@ -256,7 +273,7 @@ export async function pendingList(type, branchId) {
     const m = type === 'pod' ? b.manifestItems[0]?.manifest : null;
     return {
       ...card(b), at: { id: b.currentBranchId ?? b.branchId, name: b.currentBranch?.name || b.branch?.name || '' },
-      since: b.trackingEvents[0]?.createdAt ?? b.bookingDate, drs: m ? manifestNumber(m) : '', personName: m?.personName || '',
+      since: b.trackingEvents[0]?.createdAt ?? b.bookingDate, ...sheet(m),
     };
   });
   return { counts, dockets };
@@ -285,8 +302,8 @@ async function heldDocket(id, user) {
 }
 
 async function finish(tx, b, status, note, user) {
-  const { count } = await tx.booking.updateMany({ where: { id: b.id, currentStatus: 'OUT_FOR_DELIVERY' }, data: { currentStatus: status } });
-  if (!count) throw new OpsError(`Docket ${b.docketNumber} is not out for delivery. Make its DRS first`, 409);
+  const { count } = await tx.booking.updateMany({ where: { id: b.id, currentStatus: { in: AWAY } }, data: { currentStatus: status } });
+  if (!count) throw new OpsError(`Docket ${b.docketNumber} is not out for delivery. Make its DRS or crossing first`, 409);
   await tx.trackingEvent.create({ data: { bookingId: b.id, status, location: b.location, note, createdById: user.id } });
 }
 
@@ -312,23 +329,26 @@ export async function savePod(id, image, receivedBy, user) {
   return { docketNumber: b.docketNumber, replaced: replace };
 }
 
-// Deletes a wrong POD. POD = delivered, so the parcel is out for delivery again (the Delivered tracking step goes too).
-// Its DRS was deleted meanwhile: then it goes to the godown, otherwise no DRS would hold it and no new one could take it.
+// Deletes a wrong POD. POD = delivered, so the parcel is out for delivery (or with the crossing transport) again; the
+// Delivered tracking step goes too. Its DRS / crossing was deleted meanwhile: then it goes to the godown, otherwise
+// no sheet would hold it and no new one could take it.
 export async function deletePod(id, user) {
   const b = await heldDocket(id, user);
   const status = await prisma.$transaction(async (tx) => {
-    const { count } = await tx.booking.updateMany({ where: { id: b.id, currentStatus: 'DELIVERED', pod: { isNot: null } }, data: { currentStatus: 'OUT_FOR_DELIVERY' } });
+    const before = await tx.trackingEvent.findFirst({ where: { bookingId: b.id, status: { in: AWAY } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { status: true } });
+    const away = before?.status || 'OUT_FOR_DELIVERY';
+    const { count } = await tx.booking.updateMany({ where: { id: b.id, currentStatus: 'DELIVERED', pod: { isNot: null } }, data: { currentStatus: away } });
     if (!count) throw new OpsError(`Docket ${b.docketNumber} has no POD. It may be deleted already`, 404);
     await tx.pod.delete({ where: { bookingId: b.id } });
     const step = await tx.trackingEvent.findFirst({ where: { bookingId: b.id, status: 'DELIVERED' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true } });
     if (step) await tx.trackingEvent.delete({ where: { id: step.id } });
     const now = await tx.booking.findUnique({ where: { id: b.id }, select: undoSelect });
-    const sentOut = now.trackingEvents.find((e) => e.status === 'OUT_FOR_DELIVERY')?.createdAt;
-    // the DRS of this delivery is made together with its tracking step; older ones (failed attempts) do not count
+    const sentOut = now.trackingEvents.find((e) => e.status === away)?.createdAt;
+    // the DRS / crossing of this delivery is made together with its tracking step; older ones (failed attempts) do not count
     const drs = await tx.manifest.findFirst({
-      where: { type: 'DRS', items: { some: { bookingId: b.id } }, ...(sentOut ? { createdAt: { gte: new Date(sentOut.getTime() - 5000) } } : {}) }, select: { id: true },
+      where: { type: away === 'CROSSING' ? 'CROSSING' : 'DRS', items: { some: { bookingId: b.id } }, ...(sentOut ? { createdAt: { gte: new Date(sentOut.getTime() - 5000) } } : {}) }, select: { id: true },
     });
-    return drs ? 'OUT_FOR_DELIVERY' : backToGodown(tx, now);
+    return drs ? away : backToGodown(tx, now, away);
   });
   return { docketNumber: b.docketNumber, status };
 }

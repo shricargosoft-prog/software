@@ -17,6 +17,7 @@ export const STATUS_LABELS = {
   OUTWARD: 'In Transit',
   INWARD: 'Reached at Godown',
   OUT_FOR_DELIVERY: 'Out for Delivery',
+  CROSSING: 'Handed to delivery partner',
   DELIVERY_FAILED: 'Delivery attempt failed',
   DELIVERED: 'Delivered',
   CANCELLED: 'Cancelled',

@@ -7,7 +7,7 @@ import {
 } from './operations.service.js';
 
 export const operationsRouter = Router();
-const TYPES = ['OUTWARD', 'DRS'];
+const TYPES = ['OUTWARD', 'DRS', 'CROSSING'];
 
 operationsRouter.get('/branches', async (req, res) => {
   const branches = await prisma.branch.findMany({ where: { isActive: true }, orderBy: [{ isHub: 'desc' }, { name: 'asc' }], select: { id: true, name: true, city: true } });
@@ -40,7 +40,7 @@ operationsRouter.get('/manifests/:id', async (req, res) => {
   if (!Number.isInteger(id)) throw new OpsError('Manifest not found', 404);
   res.json({ manifest: await getManifest(id, req.user) });
 });
-// Admin: any DRS. Branch: its own.
+// Admin: any DRS / crossing. Branch: its own.
 operationsRouter.delete('/manifests/:id', async (req, res) => res.json(await deleteDrs(Number(req.params.id), req.user)));
 
 operationsRouter.get('/incoming', async (req, res) => res.json(await incoming(await opsBranch(req.query.branchId, req.user))));

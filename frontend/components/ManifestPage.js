@@ -7,11 +7,14 @@ import { OpsHead, ScanBox, linkDone, useOpsBranch } from '@/components/OpsBits';
 import { StatusChip } from '@/components/ReportBits';
 import { api, apiSWR, formatDateTime, formatINR, formatNumber } from '@/lib/api';
 
-const EMPTY = { toBranchId: '', personName: '', phone: '', vehicleNumber: '' };
+const EMPTY = { toBranchId: '', personName: '', phone: '', vehicleNumber: '', partnerName: '', partnerLr: '', partnerCity: '', charge: '' };
 
-// Outward manifest (to another branch) and DRS (to a delivery person): scan dockets, save, print
+// Outward manifest (to another branch), DRS (to a delivery person) and crossing (to a third-party transport that
+// delivers beyond our network): scan dockets, save, print
 export default function ManifestPage({ type }) {
-  const isDrs = type === 'DRS';
+  const isCrossing = type === 'CROSSING';
+  const isDrs = type === 'DRS' || isCrossing; // both end with a POD
+  const word = isCrossing ? 'crossing' : 'DRS';
   const ops = useOpsBranch();
   const { branchId, branches } = ops;
   const [form, setForm] = useState(EMPTY);
@@ -73,7 +76,7 @@ export default function ManifestPage({ type }) {
   async function removeDrs(m) {
     const left = m.count - m.done;
     const ok = window.confirm(
-      `Delete ${m.number} (${m.personName}, ${m.count} docket${m.count === 1 ? '' : 's'})?\n\n${left ? 'Parcels still out for delivery go back to the godown. ' : ''}${m.done ? 'Delivered parcels stay Delivered and keep their POD. ' : ''}This cannot be undone.`,
+      `Delete ${m.number} (${isCrossing ? m.partnerName : m.personName}, ${m.count} docket${m.count === 1 ? '' : 's'})?\n\n${left ? `Parcels still ${isCrossing ? 'with the transport' : 'out for delivery'} go back to the godown. ` : ''}${m.done ? 'Delivered parcels stay Delivered and keep their POD. ' : ''}This cannot be undone.`,
     );
     if (!ok) return;
     setDeleting(m.id);
@@ -91,7 +94,7 @@ export default function ManifestPage({ type }) {
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const others = branches.filter((b) => b.id !== branchId);
   const waiting = (data?.ready || []).filter((d) => !list.some((x) => x.id === d.id));
-  const missing = isDrs ? !form.personName.trim() && 'Enter the delivery person name' : !form.toBranchId && 'Select the branch to send to';
+  const missing = isCrossing ? !form.partnerName.trim() && 'Enter the transport name' : isDrs ? !form.personName.trim() && 'Enter the delivery person name' : !form.toBranchId && 'Select the branch to send to';
   const collect = list.reduce((s, d) => s + d.collect, 0);
 
   const cells = (d) => (
@@ -108,8 +111,8 @@ export default function ManifestPage({ type }) {
       <OpsHead
         {...ops}
         setBranchId={(id) => { ops.setBranchId(id); setList([]); setData(null); setForm(EMPTY); setMsg(null); }}
-        title={isDrs ? 'DRS (Out for Delivery)' : 'Outward'}
-        sub={isDrs ? 'Give parcels to a delivery person. Saving changes their status to Out for Delivery.' : 'Send parcels to another branch. Saving changes their status to In Transit.'}
+        title={isCrossing ? 'Crossing' : isDrs ? 'DRS (Out for Delivery)' : 'Outward'}
+        sub={isCrossing ? 'Give parcels to another transport that delivers them where we do not go. Saving changes their status to Handed to delivery partner; upload the POD when they are delivered.' : isDrs ? 'Give parcels to a delivery person. Saving changes their status to Out for Delivery.' : 'Send parcels to another branch. Saving changes their status to In Transit.'}
       />
       {ops.branchError && <div className="alert error">{ops.branchError}</div>}
 
@@ -124,14 +127,22 @@ export default function ManifestPage({ type }) {
               {branches.length > 0 && !others.length && <span className="field-error">There is no other branch yet. The admin can add one in Admin → Branches.</span>}
             </label>
           )}
-          <label className="field"><span>{isDrs ? 'Delivery person *' : 'Driver name'}</span><input type="text" maxLength={80} value={form.personName} onChange={set('personName')} /></label>
+          {isCrossing && (
+            <>
+              <label className="field"><span>Transport name *</span><input type="text" maxLength={80} value={form.partnerName} onChange={set('partnerName')} placeholder="e.g. Rajkot Roadways" /></label>
+              <label className="field"><span>Their LR / docket no.</span><input type="text" maxLength={60} value={form.partnerLr} onChange={set('partnerLr')} /></label>
+              <label className="field"><span>Delivery up to (city)</span><input type="text" maxLength={60} value={form.partnerCity} onChange={set('partnerCity')} /></label>
+              <label className="field"><span>Crossing charge (₹)</span><input type="number" min="0" step="0.01" inputMode="decimal" value={form.charge} onChange={set('charge')} placeholder="What we pay them" /></label>
+            </>
+          )}
+          <label className="field"><span>{isCrossing ? 'Driver name' : isDrs ? 'Delivery person *' : 'Driver name'}</span><input type="text" maxLength={80} value={form.personName} onChange={set('personName')} /></label>
           <label className="field"><span>Phone</span><input type="text" inputMode="tel" maxLength={30} value={form.phone} onChange={set('phone')} /></label>
           <label className="field"><span>Vehicle number</span><input type="text" maxLength={30} value={form.vehicleNumber} onChange={set('vehicleNumber')} /></label>
         </div>
         <ScanBox onScan={scan} label="Scan docket" />
         {msg && (
           <div className={`alert ${msg.type} ops-msg`} role="status">
-            {msg.text}{msg.print && <> <a href={`/manifests/${msg.print}/print`} target="_blank" rel="noreferrer">Print {isDrs ? 'DRS' : 'manifest'}</a></>}
+            {msg.text}{msg.print && <> <a href={`/manifests/${msg.print}/print`} target="_blank" rel="noreferrer">Print {isDrs ? word : 'manifest'}</a></>}
           </div>
         )}
 
@@ -149,7 +160,7 @@ export default function ManifestPage({ type }) {
             </div>
             <div className="ops-save">
               <span><b>{list.length}</b> docket{list.length === 1 ? '' : 's'} · <b>{list.reduce((s, d) => s + d.boxes, 0)}</b> boxes{isDrs && collect > 0 && <> · collect <b>{formatINR(collect)}</b></>}</span>
-              <button type="button" className="primary-btn auto" onClick={save} disabled={saving || Boolean(missing)}>{saving ? 'Saving…' : isDrs ? 'Save DRS' : 'Save Outward'}</button>
+              <button type="button" className="primary-btn auto" onClick={save} disabled={saving || Boolean(missing)}>{saving ? 'Saving…' : isCrossing ? 'Save Crossing' : isDrs ? 'Save DRS' : 'Save Outward'}</button>
               {missing && <span className="field-hint">{missing}</span>}
             </div>
           </>
@@ -172,14 +183,14 @@ export default function ManifestPage({ type }) {
 
       {data?.manifests.length > 0 && (
         <section className="card">
-          <h2>{isDrs ? 'Last DRS' : 'Last outward manifests'}</h2>
+          <h2>{isCrossing ? 'Last crossings' : isDrs ? 'Last DRS' : 'Last outward manifests'}</h2>
           <div className="table-scroll">
             <table className="data-table">
-              <thead><tr><th>Number</th><th>Made on</th><th>{isDrs ? 'Delivery person' : 'To branch'}</th><th>Vehicle</th><th className="num">{isDrs ? 'Delivered' : 'Received'}</th><th />{isDrs && <th />}</tr></thead>
+              <thead><tr><th>Number</th><th>Made on</th><th>{isCrossing ? 'Transport' : isDrs ? 'Delivery person' : 'To branch'}</th>{isCrossing ? <><th>Their LR</th><th>Up to</th><th className="num">Charge</th></> : <th>Vehicle</th>}<th className="num">{isDrs ? 'Delivered' : 'Received'}</th><th />{isDrs && <th />}</tr></thead>
               <tbody>
                 {data.manifests.map((m) => (
                   <tr key={m.id}>
-                    <td><b>{m.number}</b></td><td>{formatDateTime(m.createdAt)}</td><td>{isDrs ? m.personName : m.toBranch?.name}</td><td>{m.vehicleNumber || '—'}</td>
+                    <td><b>{m.number}</b></td><td>{formatDateTime(m.createdAt)}</td><td>{isCrossing ? m.partnerName : isDrs ? m.personName : m.toBranch?.name}</td>{isCrossing ? <><td>{m.partnerLr || '—'}</td><td>{m.partnerCity || '—'}</td><td className="num">{m.charge === null ? '—' : formatINR(m.charge)}</td></> : <td>{m.vehicleNumber || '—'}</td>}
                     <td className="num">{m.done} / {m.count}</td><td><a href={`/manifests/${m.id}/print`} target="_blank" rel="noreferrer"><Icon name="download" size={14} /> Print</a></td>
                     {isDrs && (
                       <td>

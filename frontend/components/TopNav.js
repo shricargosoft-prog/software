@@ -27,6 +27,7 @@ const OPERATIONS = {
     ['/inward', 'Inward', 'down'],
     ['/drs', 'DRS (Out for Delivery)', 'track'],
     ['/pod', 'POD Upload', 'camera'],
+    ['/crossing', 'Crossing', 'right'],
   ],
 };
 const MIS = { label: 'MIS Report', href: '/mis-report', icon: 'report' };

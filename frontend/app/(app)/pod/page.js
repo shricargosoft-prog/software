@@ -34,7 +34,7 @@ export default function PodPage() {
 
   function scan(text) {
     const d = data?.dockets.find((x) => x.docketNumber.toLowerCase() === text.toLowerCase());
-    setMsg(d ? null : { type: 'error', text: `Docket ${text} is not out for delivery from this branch. Make its DRS first.` });
+    setMsg(d ? null : { type: 'error', text: `Docket ${text} is not out for delivery from this branch. Make its DRS or crossing first.` });
     setOpenId(d?.id ?? null);
   }
   function done(text) {
@@ -55,11 +55,11 @@ export default function PodPage() {
   }
 
   async function removePod(d) {
-    if (!window.confirm(`Delete the POD of docket ${d.docketNumber} (${d.receiverName})?\n\nThe photo is removed and the docket goes back to Out for delivery, so you can upload the right POD. If its DRS is deleted, it goes back to the godown. The photo cannot be brought back.`)) return;
+    if (!window.confirm(`Delete the POD of docket ${d.docketNumber} (${d.receiverName})?\n\nThe photo is removed and the docket goes back to Out for delivery (or to the crossing transport), so you can upload the right POD. If its DRS or crossing is deleted, it goes back to the godown. The photo cannot be brought back.`)) return;
     setDeleting(d.id);
     try {
       const r = await api(`/operations/pod/${d.id}`, { method: 'DELETE' });
-      done(`POD of docket ${d.docketNumber} deleted. ${r.status === 'OUT_FOR_DELIVERY' ? 'It is out for delivery again.' : 'It is back in the godown: you can put it on a new DRS.'}`);
+      done(`POD of docket ${d.docketNumber} deleted. ${r.status === 'OUT_FOR_DELIVERY' ? 'It is out for delivery again.' : r.status === 'CROSSING' ? 'It is with the crossing transport again.' : 'It is back in the godown: you can put it on a new DRS.'}`);
     } catch (e) {
       setMsg({ type: 'error', text: e.message });
       setReload((n) => n + 1);
@@ -85,7 +85,7 @@ export default function PodPage() {
               <div className="pod-row">
                 <div>
                   <b>{d.docketNumber}</b> · {d.receiverName}
-                  <div className="cell-sub">{d.destCity}, {d.destState} · {d.boxes} box{d.boxes === 1 ? '' : 'es'}{d.drs && ` · ${d.drs} · ${d.personName}`}{d.collect > 0 && <> · <b className="neg">Collect {formatINR(d.collect)}</b></>}</div>
+                  <div className="cell-sub">{d.destCity}, {d.destState} · {d.boxes} box{d.boxes === 1 ? '' : 'es'}{d.drs && ` · ${d.drs} · ${d.personName}`}{d.partnerLr && ` · LR ${d.partnerLr}`}{d.collect > 0 && <> · <b className="neg">Collect {formatINR(d.collect)}</b></>}</div>
                 </div>
                 <button type="button" className="secondary-btn tool-btn" aria-expanded={openId === d.id} onClick={() => setOpenId(openId === d.id ? null : d.id)}>{openId === d.id ? 'Close' : 'Update'}</button>
               </div>

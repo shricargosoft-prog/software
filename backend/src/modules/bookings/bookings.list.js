@@ -6,7 +6,7 @@ import { num, parseDate, parseMonth, scopeBranchId } from '../../lib/period.js';
 const PAGE_SIZE = 50;
 const MAX_PAGE_SIZE = 5000; // CSV export asks for everything at once
 const TYPES = ['CASH', 'ACCOUNT'];
-const STATUSES = ['BOOKED', 'OUTWARD', 'INWARD', 'OUT_FOR_DELIVERY', 'DELIVERY_FAILED', 'DELIVERED', 'CANCELLED'];
+const STATUSES = ['BOOKED', 'OUTWARD', 'INWARD', 'OUT_FOR_DELIVERY', 'CROSSING', 'DELIVERY_FAILED', 'DELIVERED', 'CANCELLED'];
 
 export function bookingWhere(query, user) {
   const where = {};

@@ -17,7 +17,8 @@ export default function PrintManifest() {
   if (error) return <div className="alert error">{error}</div>;
   if (!m) return <p>Loading…</p>;
 
-  const isDrs = m.type === 'DRS';
+  const isCrossing = m.type === 'CROSSING';
+  const isDrs = m.type === 'DRS' || isCrossing;
   const sum = (k) => m.items.reduce((s, i) => s + i[k], 0);
   return (
     <div className="docket manifest">
@@ -25,9 +26,10 @@ export default function PrintManifest() {
       <div className="docket-head">
         <div>
           <h1>{COMPANY.name}</h1>
-          <div className="muted">{isDrs ? 'Delivery Run Sheet (DRS)' : 'Outward Manifest'}</div>
+          <div className="muted">{isCrossing ? 'Crossing (handed to delivery partner)' : isDrs ? 'Delivery Run Sheet (DRS)' : 'Outward Manifest'}</div>
           <div><b>{m.branch.name}</b>{m.toBranch && <> → <b>{m.toBranch.name}</b> ({m.toBranch.city}, {m.toBranch.state})</>}</div>
-          <div className="small">{[m.personName && `${isDrs ? 'Delivery person' : 'Driver'}: ${m.personName}`, m.phone, m.vehicleNumber && `Vehicle: ${m.vehicleNumber}`].filter(Boolean).join(' · ')}</div>
+          {isCrossing && <div>Transport: <b>{m.partnerName}</b>{m.partnerLr && <> · Their LR: <b>{m.partnerLr}</b></>}{m.partnerCity && <> · Up to: {m.partnerCity}</>}{m.charge !== null && <> · Crossing charge: {formatINR(m.charge)}</>}</div>}
+          <div className="small">{[m.personName && `${isCrossing ? 'Driver' : isDrs ? 'Delivery person' : 'Driver'}: ${m.personName}`, m.phone, m.vehicleNumber && `Vehicle: ${m.vehicleNumber}`].filter(Boolean).join(' · ')}</div>
         </div>
         <div className="docket-no"><b>{m.number}</b><span>{formatDateTime(m.createdAt)}</span></div>
       </div>
@@ -40,7 +42,7 @@ export default function PrintManifest() {
           <tr className="grand"><th colSpan={4}>Total: {m.items.length} docket{m.items.length === 1 ? '' : 's'}</th><td>{sum('boxes')}</td><td>{formatNumber(sum('weight'))}</td>{isDrs && <><td>{formatINR(sum('collect'))}</td><td /></>}</tr>
         </tbody>
       </table>
-      <div className="manifest-signs"><span>{isDrs ? 'Delivery person signature' : 'Driver signature'}</span><span>{isDrs ? 'Branch signature' : 'Received by (branch)'}</span></div>
+      <div className="manifest-signs"><span>{isCrossing ? 'Transport signature & stamp' : isDrs ? 'Delivery person signature' : 'Driver signature'}</span><span>{isDrs ? 'Branch signature' : 'Received by (branch)'}</span></div>
     </div>
   );
 }

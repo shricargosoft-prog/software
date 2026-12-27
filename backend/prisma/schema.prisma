@@ -138,6 +138,7 @@ enum TrackingStatus {
   OUTWARD // dispatched to another branch/hub (outward manifest)
   INWARD // received at a branch/hub (inward manifest)
   OUT_FOR_DELIVERY
+  CROSSING // handed to a third-party transport (crossing) for delivery beyond our network
   DELIVERY_FAILED
   DELIVERED
   CANCELLED
@@ -163,6 +164,7 @@ model TrackingEvent {
 enum ManifestType {
   OUTWARD // parcels sent to another branch; that branch scans them in (inward)
   DRS // delivery run sheet: parcels given to a delivery person
+  CROSSING // parcels handed to a third-party transport that delivers them further
 }
 
 model Manifest {
@@ -175,6 +177,10 @@ model Manifest {
   personName    String?      @map("person_name") // driver / delivery person
   phone         String?
   vehicleNumber String?      @map("vehicle_number")
+  partnerName   String?      @map("partner_name") // CROSSING: the transport company
+  partnerLr     String?      @map("partner_lr") // CROSSING: their LR / docket number
+  partnerCity   String?      @map("partner_city") // CROSSING: where they take it
+  charge        Decimal?     @db.Decimal(12, 2) // CROSSING: what we pay them
   createdById   Int?         @map("created_by_id")
   createdAt     DateTime     @default(now()) @map("created_at")
 
