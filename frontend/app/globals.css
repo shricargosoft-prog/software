@@ -681,6 +681,14 @@ input.changed { border-color: #f79009; background: #fffaeb; }
 .mis-table .nowrap { white-space: nowrap; }
 .mis-table abbr { text-decoration: none; }
 .mis-note { margin: -4px 0 12px; }
+/* Double-click editing in tables (components/EditCell.js) */
+.data-table td.cell-can-edit { cursor: cell; touch-action: manipulation; }
+.data-table td.cell-can-edit:hover { box-shadow: inset 0 0 0 1px #9cc0f5; }
+.data-table td.cell-open { padding: 2px; background: #fff; box-shadow: inset 0 0 0 2px var(--primary); }
+.cell-input { width: 100%; min-width: 110px; padding: 5px 6px; font: inherit; border: 0; border-radius: 4px; background: #fffbea; outline: none; }
+.cell-input[type='date'] { min-width: 132px; }
+td.num .cell-input { text-align: right; min-width: 80px; }
+.cell-hint { display: block; margin: 2px 4px 0; color: var(--muted); font-size: 11px; white-space: nowrap; text-align: left; }
 .mis-table td.mis-edited { background: #fff8e1; box-shadow: inset 3px 0 0 #f0b400; }
 .mis-table .chip-edited { background: #fff1c2; color: #6b4e00; }
 .mis-table .mis-acts { white-space: nowrap; }

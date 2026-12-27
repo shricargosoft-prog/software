@@ -49,6 +49,28 @@ export function bookingWhere(query, user) {
   return where;
 }
 
+// One row of the booking history (also returned after a cell is changed)
+export const LIST_SELECT = {
+  id: true,
+  docketNumber: true,
+  bookingDate: true,
+  bookingType: true,
+  senderName: true,
+  receiverName: true,
+  destCity: true,
+  destState: true,
+  totalBoxes: true,
+  actualWeight: true,
+  chargeableWeight: true,
+  totalCharge: true,
+  gstAmount: true,
+  grandTotal: true,
+  toPay: true,
+  currentStatus: true,
+  branch: { select: { id: true, name: true, code: true } },
+  party: { select: { id: true, name: true } },
+};
+
 export async function listBookings(query, user) {
   const where = bookingWhere(query, user);
   const size = Math.min(MAX_PAGE_SIZE, Math.max(1, Number(query.pageSize) || PAGE_SIZE));
@@ -63,25 +85,7 @@ export async function listBookings(query, user) {
       orderBy: [{ bookingDate: 'desc' }, { id: 'desc' }],
       skip: (page - 1) * size,
       take: size,
-      select: {
-        id: true,
-        docketNumber: true,
-        bookingDate: true,
-        bookingType: true,
-        senderName: true,
-        receiverName: true,
-        destCity: true,
-        destState: true,
-        totalBoxes: true,
-        chargeableWeight: true,
-        totalCharge: true,
-        gstAmount: true,
-        grandTotal: true,
-        toPay: true,
-        currentStatus: true,
-        branch: { select: { id: true, name: true, code: true } },
-        party: { select: { id: true, name: true } },
-      },
+      select: LIST_SELECT,
     }),
     prisma.booking.count({ where }),
     cancelledOnly

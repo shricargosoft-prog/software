@@ -95,6 +95,7 @@ model Booking {
   pod             Pod?
   creditNotes     CreditNote[]
   misEdit         MisEdit?
+  edits           BookingEdit[]
   partyId         Int?           @map("party_id") // ACCOUNT booking: the client billed for it
   party           Party?         @relation(fields: [partyId], references: [id])
 
@@ -332,6 +333,8 @@ model User {
   creditNotes     CreditNote[]
   creditNoteEdits CreditNote[]       @relation("CreditNoteEditedBy")
   misEdits        MisEdit[]
+  bookingEdits    BookingEdit[]
+  expenseEdits    Expense[]          @relation("ExpenseEditedBy")
 
   @@map("users")
 }
@@ -454,16 +457,19 @@ model CreditNote {
 // Money spent: rent, salary, fuel, vehicle, line-haul, etc.
 // branchId null = head office / company-wide expense.
 model Expense {
-  id          Int      @id @default(autoincrement())
-  expenseDate DateTime @map("expense_date") @db.Date
-  branchId    Int?     @map("branch_id")
-  branch      Branch?  @relation(fields: [branchId], references: [id])
+  id          Int       @id @default(autoincrement())
+  expenseDate DateTime  @map("expense_date") @db.Date
+  branchId    Int?      @map("branch_id")
+  branch      Branch?   @relation(fields: [branchId], references: [id])
   category    String
   description String?
-  amount      Decimal  @db.Decimal(12, 2)
-  createdById Int?     @map("created_by_id")
-  createdBy   User?    @relation(fields: [createdById], references: [id])
-  createdAt   DateTime @default(now()) @map("created_at")
+  amount      Decimal   @db.Decimal(12, 2)
+  createdById Int?      @map("created_by_id")
+  createdBy   User?     @relation(fields: [createdById], references: [id])
+  createdAt   DateTime  @default(now()) @map("created_at")
+  editedById  Int?      @map("edited_by_id") // last change (Expenses: double-click a cell)
+  editedBy    User?     @relation("ExpenseEditedBy", fields: [editedById], references: [id], onDelete: SetNull)
+  editedAt    DateTime? @map("edited_at")
 
   @@index([expenseDate])
   @@index([branchId, expenseDate])
@@ -521,4 +527,20 @@ model MisEdit {
   updatedAt   DateTime @updatedAt @map("updated_at")
 
   @@map("mis_edits")
+}
+
+// A change made in Booking History (double-click a cell): who changed which detail, from what to what
+model BookingEdit {
+  id        Int      @id @default(autoincrement())
+  bookingId Int      @map("booking_id")
+  booking   Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  userId    Int?     @map("user_id")
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  field     String // docketNumber, bookingDate, senderName, receiverName, destination, totalBoxes, actualWeight
+  oldValue  String?  @map("old_value")
+  newValue  String?  @map("new_value")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([bookingId])
+  @@map("booking_edits")
 }

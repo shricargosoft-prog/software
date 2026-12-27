@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { RoleGate, useAuth } from '@/components/AuthProvider';
+import { EditCell, useCellEditor } from '@/components/EditCell';
 import Icon from '@/components/Icon';
 import { BarList } from '@/components/charts/Bars';
 import { MonthPicker } from '@/components/ReportBits';
@@ -21,6 +22,7 @@ export default function ExpensesPage() {
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
+  const [listMsg, setListMsg] = useState(null); // changes made in the list
 
   useEffect(() => {
     if (isAdmin) apiSWR('/branches', (r) => setBranches(r.branches)).catch(() => {});
@@ -72,6 +74,28 @@ export default function ExpensesPage() {
   }
 
   const err = (k) => errors[k] && <span className="field-error">{errors[k]}</span>;
+
+  // Double-click a cell of the list to change it
+  const NAMES = { expenseDate: 'Date', category: 'Category', branchId: 'Branch', description: 'Description', amount: 'Amount' };
+  const valueOf = (x, k) => ({ expenseDate: x.expenseDate.slice(0, 10), branchId: x.branch ? String(x.branch.id) : '', amount: String(Number(x.amount)) })[k] ?? String(x[k] ?? '');
+  const edit = useCellEditor({
+    order: isAdmin ? ['expenseDate', 'category', 'branchId', 'description', 'amount'] : ['expenseDate', 'category', 'description', 'amount'],
+    async save(x, key, value) {
+      if (value.trim() === valueOf(x, key).trim()) return true;
+      setListMsg(null);
+      try {
+        const { expense } = await api(`/expenses/${x.id}`, { method: 'PATCH', body: JSON.stringify({ field: key, value }) });
+        setData((d) => d && { ...d, expenses: d.expenses.map((e) => (e.id === x.id ? expense : e)) });
+        setListMsg({ type: 'success', text: `Expense changed: ${NAMES[key]}${key === 'amount' ? ` ${formatINR(x.amount)} → ${formatINR(expense.amount)}` : ''}` });
+        setReload((r) => r + 1); // totals and the chart
+        return true;
+      } catch (e2) {
+        setListMsg({ type: 'error', text: e2.message });
+        return false;
+      }
+    },
+  });
+  const branchOptions = [['', 'Head office'], ...branches.map((b) => [String(b.id), b.name])];
 
   return (
     <RoleGate roles={['ADMIN', 'BRANCH']}>
@@ -131,6 +155,7 @@ export default function ExpensesPage() {
           <section className="card">
             <div className="card-head">
               <h2>{monthLabel(month)} · {data.expenses.length} entries</h2>
+              {data.expenses.length > 0 && <span className="muted small">Double-click a cell to change it</span>}
               {data.expenses.length > 0 && (
                 <button
                   type="button"
@@ -141,6 +166,7 @@ export default function ExpensesPage() {
                 </button>
               )}
             </div>
+            {listMsg && <div className={`alert ${listMsg.type}`} role="status">{listMsg.text}</div>}
             {data.expenses.length === 0 ? (
               <div className="empty-state"><Icon name="expenses" size={28} /><p>No expenses in {monthLabel(month)}.</p></div>
             ) : (
@@ -150,11 +176,18 @@ export default function ExpensesPage() {
                   <tbody>
                     {data.expenses.map((x) => (
                       <tr key={x.id}>
-                        <td>{formatDate(x.expenseDate)}</td>
-                        <td>{x.category}</td>
-                        <td>{x.branch ? x.branch.name : <span className="muted">Head office</span>}</td>
-                        <td>{x.description || <span className="muted">—</span>}<div className="cell-sub">by {x.createdBy?.name || '—'}</div></td>
-                        <td className="num strong">{formatINR(x.amount)}</td>
+                        <EditCell edit={edit} row={x} k="expenseDate" kind="date" label="Date" value={valueOf(x, 'expenseDate')} className="nowrap">{formatDate(x.expenseDate)}</EditCell>
+                        <EditCell edit={edit} row={x} k="category" label="Category" value={valueOf(x, 'category')} list="exp-categories">{x.category}</EditCell>
+                        {isAdmin ? (
+                          <EditCell edit={edit} row={x} k="branchId" kind="select" options={branchOptions} label="Branch" value={valueOf(x, 'branchId')}>{x.branch ? x.branch.name : <span className="muted">Head office</span>}</EditCell>
+                        ) : (
+                          <td>{x.branch ? x.branch.name : <span className="muted">Head office</span>}</td>
+                        )}
+                        <EditCell edit={edit} row={x} k="description" label="Description" value={valueOf(x, 'description')}>
+                          {x.description || <span className="muted">—</span>}
+                          <div className="cell-sub">by {x.createdBy?.name || '—'}{x.editedBy ? ` · changed by ${x.editedBy.name}` : ''}</div>
+                        </EditCell>
+                        <EditCell edit={edit} row={x} k="amount" kind="number" label="Amount" value={valueOf(x, 'amount')} className="num strong">{formatINR(x.amount)}</EditCell>
                         <td><button type="button" className="link-like danger" onClick={() => remove(x)}>Delete</button></td>
                       </tr>
                     ))}

@@ -62,6 +62,8 @@ Security: DB sessions + secure httpOnly cookie (admin can log out/block any user
 ### 3. Permissions
 - Admin: everything (branches, parties, bookings, tracking, manifests, POD, billing, rates, settings, users, reports).
 - Branch: own branch only — Cash + Account Booking, own parties, bookings, manifests, POD, tracking. Cannot change settings, rate cards, GST, other branches' data or users. Cannot delete bookings (requests cancel; admin approves).
+- Booking History (`/bookings`): "Dates" button = From/To dates (used instead of the month). Double-click a cell to change the real booking (`components/EditCell.js`: Enter / click away = save, Tab = next cell, Esc = cancel; admin any, branch its own branch's): docket, date, sender (cash only; the client of an account booking is not changed here), receiver, destination ("City, State"), boxes, actual weight (in the Chg. wt cell). Money is never typed: on a new weight or destination `bookings.edit.js` works freight, fuel, GST and totals out again with the booking's own terms (its rate, fuel %, GST rate, rounding; an account booking to another place takes the client's rate there when there is one). Bills, ledger, GSTR-1 and MIS read the booking, so they follow. Every change is kept in `booking_edits` (who, field, from, to). Status is only changed by Operations.
+- Expenses: double-click a cell of the list to change date, category, branch (admin), description or amount (`PATCH /api/expenses/:id`, `edited_by_id` / `edited_at` keep who).
 - Deleting a booking: admin only, permanent (`DELETE /api/bookings/:id`, `DeleteBookingButton.js` in Booking History and client history).
 - Party: own shipments, bills, reports (read-only).
 

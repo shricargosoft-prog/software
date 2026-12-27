@@ -28,6 +28,8 @@ const select = {
   createdAt: true,
   branch: { select: { id: true, name: true, code: true } },
   createdBy: { select: { name: true } },
+  editedBy: { select: { name: true } },
+  editedAt: true,
 };
 
 // GET /api/expenses?month=2026-12&branchId=  (branchId=head = head office only)
@@ -98,4 +100,43 @@ expensesRouter.delete('/:id', async (req, res) => {
   }
   await prisma.expense.delete({ where: { id } });
   res.json({ ok: true });
+});
+
+// PATCH /api/expenses/:id { field, value }  ->  one detail changed (double-click a cell). Branch: own expenses only.
+const FIELDS = ['expenseDate', 'category', 'description', 'amount', 'branchId'];
+expensesRouter.patch('/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  const expense = Number.isInteger(id) ? await prisma.expense.findUnique({ where: { id } }) : null;
+  if (!expense || (req.user.role === 'BRANCH' && expense.branchId !== req.user.branch?.id)) {
+    return res.status(404).json({ error: 'Expense not found' });
+  }
+  const field = String(req.body?.field || '');
+  const raw = req.body?.value;
+  const value = String(raw ?? '').trim();
+  if (!FIELDS.includes(field) || (field === 'branchId' && req.user.role !== 'ADMIN')) return res.status(400).json({ error: 'This detail cannot be changed here' });
+  const data = {};
+  if (field === 'expenseDate') {
+    const date = parseDate(value);
+    if (!date) return res.status(400).json({ error: 'Select a date' });
+    if (value > todayIST()) return res.status(400).json({ error: 'Date cannot be in the future' });
+    data.expenseDate = date;
+  } else if (field === 'category') {
+    if (!value) return res.status(400).json({ error: 'Select a category' });
+    if (value.length > 60) return res.status(400).json({ error: 'Category is too long' });
+    data.category = value;
+  } else if (field === 'description') {
+    if (value.length > 300) return res.status(400).json({ error: 'Description is too long' });
+    data.description = value || null;
+  } else if (field === 'amount') {
+    const amount = Number(value);
+    if (!value || !Number.isFinite(amount) || amount <= 0) return res.status(400).json({ error: 'Enter an amount more than 0' });
+    if (amount > 1e10) return res.status(400).json({ error: 'Amount is too large' });
+    data.amount = Math.round(amount * 100) / 100;
+  } else if (value) {
+    const br = await prisma.branch.findUnique({ where: { id: Number(value) || 0 } });
+    if (!br) return res.status(400).json({ error: 'Select a branch' });
+    data.branchId = br.id;
+  } else data.branchId = null; // head office
+  const saved = await prisma.expense.update({ where: { id }, data: { ...data, editedById: req.user.id, editedAt: new Date() }, select });
+  res.json({ expense: saved });
 });

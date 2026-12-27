@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { requireRole } from '../auth/session.js';
 import { validateAccountBooking, validateCashBooking } from './bookings.validation.js';
 import { listBookings } from './bookings.list.js';
+import { editBooking } from './bookings.edit.js';
 import { BookingFieldError, createAccountBooking, createCashBooking, deleteBooking, docketExists, getBooking, DuplicateDocketError } from './bookings.service.js';
 
 export const bookingsRouter = Router();
@@ -42,6 +43,16 @@ async function saveBooking(req, res, validate, create) {
     throw err;
   }
 }
+
+// PATCH /api/bookings/:id { field, value }  ->  one detail changed (Booking History), money worked out again
+bookingsRouter.patch('/:id', async (req, res) => {
+  try {
+    res.json({ booking: await editBooking(req.params.id, String(req.body?.field || ''), req.body?.value, req.user) });
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    throw err;
+  }
+});
 
 // DELETE /api/bookings/:id  ->  admin only, permanent
 bookingsRouter.delete('/:id', requireRole('ADMIN'), async (req, res) => {
