@@ -17,6 +17,7 @@ const BOOKINGS = {
     ['/cash-booking', 'Cash Booking', 'cash'],
     ['/account-booking', 'Account Booking', 'account'],
     ['/bookings', 'Booking History', 'history'],
+    ['/import-bookings', 'Import Bookings', 'up'],
   ],
 };
 const OPERATIONS = {

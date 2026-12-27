@@ -245,9 +245,10 @@ model Branch {
   bookings Booking[]
   expenses Expense[]
 
-  parcelsHere     Booking[]  @relation("CurrentBranch")
-  manifestsSent   Manifest[] @relation("SentFrom")
-  manifestsComing Manifest[] @relation("SentTo")
+  parcelsHere     Booking[]       @relation("CurrentBranch")
+  manifestsSent   Manifest[]      @relation("SentFrom")
+  manifestsComing Manifest[]      @relation("SentTo")
+  bookingImports  BookingImport[]
 
   @@map("branches")
 }
@@ -462,4 +463,27 @@ model Expense {
   @@index([expenseDate])
   @@index([branchId, expenseDate])
   @@map("expenses")
+}
+
+// ================= Import bookings =================
+
+// A row of an imported Excel file (Bookings → Import Bookings) that is not booked yet because a detail is missing or
+// wrong. Shown on the dashboard as "Import pending"; completed rows become account bookings and are removed from here.
+model BookingImport {
+  id           Int      @id @default(autoincrement())
+  branchId     Int      @map("branch_id") // the booking branch (admin: hub)
+  branch       Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  createdById  Int?     @map("created_by_id")
+  fileName     String?  @map("file_name")
+  rowNumber    Int      @map("row_number") // row in the Excel sheet
+  docketNumber String?  @map("docket_number")
+  values       Json // the row as typed: { docketNumber, bookingDate, client, ... } (all text)
+  missing      Json // keys of the required details that are empty
+  problems     Json // [{ key, text }] details that are filled but wrong
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@index([branchId])
+  @@index([docketNumber])
+  @@map("booking_imports")
 }

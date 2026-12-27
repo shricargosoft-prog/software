@@ -9,6 +9,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../db.js';
 import { pendingCounts } from '../operations/operations.service.js';
+import { pendingCount as importPending } from '../imports/imports.service.js';
 import { isoDate, num, parseMonth, shiftMonth, todayIST } from '../../lib/period.js';
 
 const { sql, empty, raw } = Prisma;
@@ -157,7 +158,7 @@ export async function overview(month, branchId) {
       prisma.$queryRaw`
         SELECT (SELECT COUNT(*)::int FROM parties p WHERE p.is_active ${clientBranch}) AS clients,
                (SELECT COUNT(*)::int FROM branches WHERE is_active) AS branches`,
-      pendingCounts(branchId),
+      Promise.all([pendingCounts(branchId), importPending(branchId)]).then(([p, imports]) => ({ ...p, imports })),
       prisma.booking.findMany({
         where: { ...(branchId ? { branchId } : {}) },
         orderBy: { id: 'desc' },
@@ -194,7 +195,7 @@ export async function overview(month, branchId) {
     topClients: topClients.map((r) => ({ ...r, revenue: money(r.revenue), billed: money(r.billed) })),
     expenseCategories: categories.map((r) => ({ category: r.category, amount: money(r.amount) })),
     counts: counts[0],
-    pending, // DRS / POD still to do now, not only this month
+    pending, // DRS / POD / imported bookings still to do now, not only this month
     recent,
   };
 }

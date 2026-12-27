@@ -28,18 +28,19 @@ export function createCashBooking(data, user) {
 
 // Account booking: billed to a client (party) monthly. A branch can book only
 // for its own clients; the admin for any active client.
-export async function createAccountBooking(data, user) {
+// branch: the booking branch when it is not the login's own (admin completing a branch's imported row)
+export async function createAccountBooking(data, user, branch = null) {
   const party = await prisma.party.findUnique({ where: { id: data.partyId } });
   if (!party || (user.role === 'BRANCH' && party.branchId !== user.branch?.id)) {
     throw new BookingFieldError({ partyId: 'Client not found' });
   }
   if (!party.isActive) throw new BookingFieldError({ partyId: 'This client is deactivated' });
-  return createBooking(data, user, 'ACCOUNT', party);
+  return createBooking(data, user, 'ACCOUNT', party, branch);
 }
 
-async function createBooking(data, user, bookingType, party = null) {
+async function createBooking(data, user, bookingType, party = null, bookingBranch = null) {
   const userId = user.id;
-  const branch = await bookingBranchFor(user);
+  const branch = bookingBranch || await bookingBranchFor(user);
   if (!branch) throw new BookingFieldError({ branch: 'Your login is not linked to a branch' });
   // GST: the type ticked on the client; none = same state as the booking branch -> CGST + SGST, otherwise IGST
   const settings = { ...(await getSettings()), branchState: branch.state, gstType: party?.gstType ?? null };

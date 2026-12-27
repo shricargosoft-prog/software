@@ -7,6 +7,7 @@ import { bookingsRouter } from './modules/bookings/bookings.routes.js';
 import { settingsRouter } from './modules/settings/settings.routes.js';
 import { usersRouter } from './modules/users/users.routes.js';
 import { publicTrackingRouter } from './modules/tracking/tracking.routes.js';
+import { importsRouter } from './modules/imports/imports.routes.js';
 import { partiesRouter } from './modules/parties/parties.routes.js';
 import { reportsRouter } from './modules/reports/reports.routes.js';
 import { operationsRouter } from './modules/operations/operations.routes.js';
@@ -80,6 +81,7 @@ app.use('/api/credit-notes', requireRole('ADMIN', 'BRANCH'), creditNotesRouter);
 app.use('/api/gstr1', requireRole('ADMIN', 'BRANCH'), gstr1Router); // GST return register; branch: own branch only
 app.use('/api/rates', requireRole('ADMIN', 'BRANCH'), ratesRouter); // client rates; changes: admin
 app.use('/api/operations', requireRole('ADMIN', 'BRANCH'), operationsRouter); // outward, inward, DRS, POD
+app.use('/api/imports', requireRole('ADMIN', 'BRANCH'), importsRouter); // account bookings from an Excel file; branch: own clients
 // Future modules plug in here
 
 app.use((_req, res) => res.status(404).json({ error: 'Not found' }));
