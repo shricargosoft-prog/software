@@ -12,6 +12,7 @@ import { partiesRouter } from './modules/parties/parties.routes.js';
 import { reportsRouter } from './modules/reports/reports.routes.js';
 import { operationsRouter } from './modules/operations/operations.routes.js';
 import { misRouter } from './modules/mis/mis.routes.js';
+import { dailyReportRouter } from './modules/daily-report/daily-report.routes.js';
 import { acbRouter } from './modules/acb/acb.routes.js';
 import { ledgerRouter } from './modules/ledger/ledger.routes.js';
 import { creditNotesRouter } from './modules/credit-notes/credit-notes.routes.js';
@@ -75,6 +76,7 @@ app.use('/api/parties', requireRole('ADMIN', 'BRANCH', 'PARTY'), partiesRouter);
 app.use('/api/reports', requireRole('ADMIN', 'BRANCH'), reportsRouter); // branch: own branch only
 app.use('/api/expenses', requireRole('ADMIN', 'BRANCH'), expensesRouter);
 app.use('/api/mis', requireRole('ADMIN', 'BRANCH'), misRouter); // branch: own branch only
+app.use('/api/daily-report', requireRole('ADMIN', 'BRANCH'), dailyReportRouter); // Operations → Daily Booking Report; branch: own branch only
 app.use('/api/acb', requireRole('ADMIN', 'BRANCH'), acbRouter); // client bills; branch: own clients only
 app.use('/api/ledger', requireRole('ADMIN', 'BRANCH'), ledgerRouter); // client ledger + payments; branch: own clients only
 app.use('/api/credit-notes', requireRole('ADMIN', 'BRANCH'), creditNotesRouter); // damaged / lost parcels: taken off the client's bill
