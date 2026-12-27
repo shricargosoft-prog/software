@@ -838,6 +838,10 @@ input.changed { border-color: #f79009; background: #fffaeb; }
 .ledger .seg { margin-bottom: 14px; }
 .ledger-head { display: none; }
 .ledger-acts { display: inline-flex; gap: 16px; }
+.cn-docket { font-size: 12.5px; color: var(--muted); }
+.cn-docket b { color: var(--warn); }
+.cn-stamp { display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
+.cn-stamp input { width: 18px; height: 18px; margin: 0; }
 .ledger-table td:first-child, .ledger-table .num { white-space: nowrap; }
 @media screen and (max-width: 520px) { .ledger-stats { grid-template-columns: 1fr 1fr; } .ledger-stats .stat-value { font-size: 16px; } }
 @media print {

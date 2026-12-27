@@ -217,6 +217,7 @@ function ClientLedger() {
   const p = data?.party;
   const isAdmin = user.role === 'ADMIN';
   const number = (r) => {
+    if (r.creditNoteId) return <Link href={`/credit-notes/${r.creditNoteId}`}>{r.number}</Link>;
     if (r.bill) return <Link href={`/acb/${id}?${new URLSearchParams(r.bill)}`}>{r.number}</Link>;
     if (r.bookingId) return <Link href={`/bookings/${r.bookingId}`}>{r.number}</Link>;
     return r.number || '—';

@@ -74,7 +74,7 @@ function Dockets({ bill, cols, preview }) {
 
 const title = BILL_FROM.gstin ? 'Tax Invoice' : 'Bill'; // a tax invoice needs our GST number
 
-function From({ logo = true }) {
+export function From({ logo = true }) {
   return (
     <div className="b-from">
       {logo && <Logo compact />}
@@ -88,7 +88,7 @@ function From({ logo = true }) {
   );
 }
 
-function To({ p, label = 'Bill to' }) {
+export function To({ p, label = 'Bill to' }) {
   const place = [p.city, p.state].filter(Boolean).join(', ');
   return (
     <div className="b-to">
@@ -124,13 +124,19 @@ function Totals({ bill }) {
     <table className="b-totals">
       <tbody>
         {lines.map(([k, v]) => <tr key={k}><td>{k}</td><td className="r">{n2(v)}</td></tr>)}
-        <tr className="grand"><td>Grand Total</td><td className="r">{formatINR(t.total)}</td></tr>
+        <tr className={bill.credits?.length ? 'grand b-gross' : 'grand'}><td>Grand Total</td><td className="r">{formatINR(t.total)}</td></tr>
+        {bill.credits?.map((c) => (
+          <tr key={c.id} className="b-credit"><td>Less: Credit note {c.number}<small>{[c.reason, c.docket && `Docket ${c.docket}`].filter(Boolean).join(' · ')}</small></td><td className="r">− {n2(c.amount)}</td></tr>
+        ))}
+        {bill.credits?.length > 0 && <tr className="grand"><td>{t.net < 0 ? 'Balance in your favour' : 'Net amount payable'}</td><td className="r">{formatINR(Math.abs(t.net))}</td></tr>}
       </tbody>
     </table>
   );
 }
 
-const Words = ({ bill }) => <div className="b-words"><div className="b-label">Amount in words</div>{amountInWords(bill.totals.total)}</div>;
+// What the client pays: the grand total less the credit notes of this period
+export const payable = (bill) => (bill.credits?.length ? Math.abs(bill.totals.net) : bill.totals.total);
+const Words = ({ bill }) => <div className="b-words"><div className="b-label">Amount in words</div>{amountInWords(payable(bill))}</div>;
 // bill.stamp = picture of our stamp + signature (only when the checkbox next to Done is ticked)
 const Sign = ({ bill }) => (
   <div className="b-sign">
@@ -185,7 +191,7 @@ const LAYOUT = {
     <>
       <div className="b-two"><From /><div className="b-title">{title}</div></div>
       <div className="b-tiles">
-        <div><span>Amount due</span><b>{formatINR(bill.totals.total)}</b></div>
+        <div><span>Amount due</span><b>{formatINR(payable(bill))}</b></div>
         <div><span>Dockets</span><b>{bill.totals.dockets}</b></div>
         <div><span>Boxes</span><b>{bill.totals.boxes}</b></div>
         <div><span>Weight</span><b>{formatNumber(bill.totals.weight)} kg</b></div>
@@ -270,7 +276,8 @@ const LAYOUT = {
       <p>Dear {bill.party.contactPerson || 'Sir / Madam'},</p>
       <p>
         Please find below our bill for {bill.totals.dockets} docket{bill.totals.dockets === 1 ? '' : 's'} ({bill.totals.boxes} box{bill.totals.boxes === 1 ? '' : 'es'}) sent in this period.
-        The total amount including GST is <b>{formatINR(bill.totals.total)}</b> ({amountInWords(bill.totals.total)}).
+        The total amount including GST is <b>{formatINR(bill.totals.total)}</b>
+        {bill.credits?.length > 0 ? <>, less credit notes of {formatINR(bill.totals.credit)}: <b>{formatINR(payable(bill))}</b> ({amountInWords(payable(bill))}).</> : <> ({amountInWords(bill.totals.total)}).</>}
       </p>
       <p>Kindly arrange the payment. Thank you for your business.</p>
       <Dockets bill={bill} preview={preview} cols={['sr', 'date', 'docket', 'to', 'weight', ...CHARGES]} />

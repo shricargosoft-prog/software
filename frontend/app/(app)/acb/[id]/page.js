@@ -76,7 +76,7 @@ function ClientBill() {
         <div>
           <h1 className="page-title">{bill ? bill.party.name : 'Bill'}</h1>
           <p className="page-sub">
-            {bill ? `${formatDate(from)} to ${formatDate(to)} · ${bill.totals.dockets} docket${bill.totals.dockets === 1 ? '' : 's'} · ${formatINR(bill.totals.total)}` : 'Account Client Bill'}
+            {bill ? `${formatDate(from)} to ${formatDate(to)} · ${bill.totals.dockets} docket${bill.totals.dockets === 1 ? '' : 's'} · ${formatINR(bill.totals.total)}${bill.credits.length ? ` · less credit notes ${formatINR(bill.totals.credit)} = ${formatINR(bill.totals.net)}` : ''}` : 'Account Client Bill'}
           </p>
         </div>
         <Link href="/acb" className="secondary-btn tool-btn"><Icon name="left" size={16} /> All clients</Link>

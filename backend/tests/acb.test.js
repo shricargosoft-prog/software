@@ -34,3 +34,13 @@ test('amount in words, Indian style', () => {
   assert.equal(amountInWords(1234567), 'Rupees Twelve Lakh Thirty Four Thousand Five Hundred Sixty Seven Only');
   assert.equal(amountInWords(20000000.5), 'Rupees Two Crore and Fifty Paise Only');
 });
+
+test('credit notes come off the bill after GST', async () => {
+  const { withCredits } = await import('../src/modules/acb/acb.service.js');
+  const bill = { items: [], totals: { total: 1000.1 }, gstRate: 18 };
+  const notes = [{ id: 1, number: 'CN-0001', date: '2026-12-05', reasonText: 'Parcel lost', docket: { number: 'D1' }, amount: 300.05 }, { id: 2, number: 'CN-0002', date: '2026-12-06', reasonText: 'Other', docket: null, amount: 0.05 }];
+  const b = withCredits(bill, notes);
+  assert.deepEqual([b.totals.total, b.totals.credit, b.totals.net], [1000.1, 300.1, 700]);
+  assert.deepEqual(b.credits.map((c) => [c.number, c.docket]), [['CN-0001', 'D1'], ['CN-0002', '']]);
+  assert.deepEqual(withCredits(bill, []).totals.net, 1000.1);
+});
