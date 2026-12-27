@@ -32,7 +32,9 @@ const OPERATIONS = {
   ],
 };
 const MIS = { label: 'MIS Report', href: '/mis-report', icon: 'report' };
-const BILL = { label: 'Bill', icon: 'expenses', items: [['/acb', 'ACB', 'account'], ['/ledger', 'Ledger', 'history'], ['/credit-notes', 'Credit Note', 'trash'], ['/gstr1', 'GSTR-1 Return Register', 'report']] }; // ACB = Account Client Bill
+// ACB = Account Client Bill; its own small menu opens beside it (Automatic, Manual, History)
+const ACB = ['/acb', 'ACB', 'account', [['/acb/auto', 'Automatic', 'report'], ['/acb/manual', 'Manual', 'account'], ['/acb/history', 'History', 'history']]];
+const BILL = { label: 'Bill', icon: 'expenses', items: [ACB, ['/ledger', 'Ledger', 'history'], ['/credit-notes', 'Credit Note', 'trash'], ['/gstr1', 'GSTR-1 Return Register', 'report']] };
 const MONEY = {
   label: 'Clients & money',
   icon: 'clients',
@@ -136,7 +138,7 @@ export default function TopNav({ user, onLogout }) {
     const on = isActive(pathname, href);
     return (
       <Link key={href} href={href} className={`${className}${on ? ' active' : ''}`} aria-current={on ? 'page' : undefined} onClick={() => { setOpen(null); setMenuOpen(false); }}>
-        <Icon name={icon} /> <span>{label}</span>
+        <Icon name={icon} /> <span>{label}</span>{className.includes('appnav-has-sub') && <Icon name="right" size={14} className="appnav-subchev" />}
       </Link>
     );
   };
@@ -160,7 +162,13 @@ export default function TopNav({ user, onLogout }) {
                   <Icon name={g.icon} /> <span>{g.label}</span> <Icon name="chevron" size={14} className="appnav-chev" />
                 </button>
                 <div className="appnav-title">{g.label}</div>
-                <div className="appnav-drop">{g.items.map((item) => link(item, 'appnav-item'))}</div>
+                <div className="appnav-drop">{g.items.map((item) => (item[3] ? (
+                  // A menu inside the menu: opens beside it on mouse-over or keyboard focus (phone: listed below it)
+                  <div key={item[0]} className="appnav-sub">
+                    {link(item, 'appnav-item appnav-has-sub')}
+                    <div className="appnav-flyout" role="group" aria-label={item[1]}>{item[3].map((sub) => link(sub, 'appnav-item'))}</div>
+                  </div>
+                ) : link(item, 'appnav-item')))}</div>
               </div>
             )))}
 

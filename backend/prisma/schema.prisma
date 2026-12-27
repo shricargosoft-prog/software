@@ -286,6 +286,7 @@ model Party {
   ledger        LedgerEntry[]
   creditNotes   CreditNote[]
   importFormats ImportFormat[]
+  accountBills  AccountBill[]
 
   @@map("parties")
 }
@@ -334,6 +335,7 @@ model User {
   creditNoteEdits CreditNote[]       @relation("CreditNoteEditedBy")
   misEdits        MisEdit[]
   bookingEdits    BookingEdit[]
+  accountBills    AccountBill[]
   expenseEdits    Expense[]          @relation("ExpenseEditedBy")
 
   @@map("users")
@@ -543,4 +545,31 @@ model BookingEdit {
 
   @@index([bookingId])
   @@map("booking_edits")
+}
+
+// ================= ACB: generated bills =================
+
+// A generated Account Client Bill (ACB → Automatic / Manual), kept as it was made: generating the same client and dates
+// again only shows this one, and dates that overlap a generated bill are refused, so a docket is never billed twice.
+// data = the bill as generated (party details, lines, totals, credit notes); bank details and stamp are read when shown.
+model AccountBill {
+  id          Int      @id @default(autoincrement())
+  number      String   @unique // ACB-<client>-<from>-<to>, the same number as before saving
+  partyId     Int      @map("party_id")
+  party       Party    @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  branchId    Int?     @map("branch_id") // the client's branch when generated (branch logins see their own)
+  fromDate    DateTime @map("from_date") @db.Date
+  toDate      DateTime @map("to_date") @db.Date
+  billDate    DateTime @map("bill_date") @db.Date
+  dockets     Int
+  total       Decimal  @db.Decimal(14, 2) // with GST
+  net         Decimal  @db.Decimal(14, 2) // after credit notes
+  data        Json
+  createdById Int?     @map("created_by_id")
+  createdBy   User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([partyId, fromDate, toDate])
+  @@index([createdAt])
+  @@map("account_bills")
 }

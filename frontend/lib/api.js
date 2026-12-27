@@ -58,7 +58,7 @@ export async function api(path, options = {}) {
   if (res.ok && method !== 'GET') cache.clear();
   if (!res.ok) {
     const fallback = res.status >= 500 ? 'Cannot reach the server. Is the backend running?' : `Request failed (${res.status})`;
-    throw Object.assign(new Error(data.error || fallback), { status: res.status, fields: data.fields || {} });
+    throw Object.assign(new Error(data.error || fallback), { status: res.status, fields: data.fields || {}, bill: data.bill || null });
   }
   return data;
 }

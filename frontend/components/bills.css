@@ -28,6 +28,7 @@
 .bill-bar .tool-btn { margin: 0; }
 .bill-view { overflow-x: auto; }
 .bill-view .bill { margin: 0 auto; min-height: 1123px; box-shadow: 0 1px 8px rgba(18, 35, 63, .15); }
+.bill-view + .bill-view { margin-top: 24px; } /* many bills (ACB → Automatic): one after the other */
 @media (max-width: 760px) { .bill-grid { --s: .198; justify-content: space-around; gap: 16px 8px; } }
 
 /* ---------- Paper (shared) ---------- */
@@ -166,6 +167,7 @@
   .shell-main .container:has(.bill) { padding: 0; max-width: none; }
   .bill-view { overflow: visible; }
   .bill-view .bill { width: auto; min-height: 0; padding: 0; box-shadow: none; }
+  .bill-view + .bill-view { margin-top: 0; break-before: page; } /* each bill on its own pages */
 }
 
 /* ---------- Credit note (A4) ---------- */
