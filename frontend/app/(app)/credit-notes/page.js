@@ -7,9 +7,20 @@ import Combobox from '@/components/Combobox';
 import Icon from '@/components/Icon';
 import { api, apiSWR, formatDate, formatINR, todayLocal } from '@/lib/api';
 import { partyLabels } from '@/lib/parties';
+import { round2 } from '@/lib/calc';
 
 // Same as REASONS in credit-notes.service.js
 const REASONS = [['DAMAGED', 'Parcel damaged'], ['LOST', 'Parcel lost'], ['SHORT', 'Short delivery (items missing)'], ['LATE', 'Late delivery'], ['OTHER', 'Other']];
+// Same as noteGst in credit-notes.service.js
+export function noteGst(amount, { gstType, gstRate }) {
+  const a = Number(amount) > 0 ? Number(amount) : 0;
+  const cgst = gstType === 'CGST_SGST' ? round2((a * gstRate) / 2 / 100) : 0;
+  const igst = gstType === 'IGST' ? round2((a * gstRate) / 100) : 0;
+  const gst = round2(cgst * 2 + igst);
+  return { cgst, igst, gst, total: round2(a + gst) };
+}
+export const gstWords = (type, rate) => (!rate ? 'No GST' : type === 'IGST' ? `IGST @ ${rate}%` : `CGST ${rate / 2}% + SGST ${rate / 2}%`);
+
 const empty = () => ({ partyLabel: '', noteDate: todayLocal(), docketNumber: '', reason: 'DAMAGED', amount: '', note: '' });
 
 // Credit note = money we give back to a client (parcel damaged, lost...). It comes off the client's bill of that period.
@@ -23,6 +34,7 @@ export default function CreditNotesPage() {
   const [form, setForm] = useState(empty);
   const [editing, setEditing] = useState(null); // credit note being changed
   const [docket, setDocket] = useState(null); // details of the typed docket
+  const [clientGst, setClientGst] = useState(null); // GST of a credit note of this client without a docket
   const [errors, setErrors] = useState({});
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -39,6 +51,14 @@ export default function CreditNotesPage() {
   }, [q, reload]);
 
   const party = useMemo(() => parties.find((p) => p.label === form.partyLabel), [parties, form.partyLabel]);
+  useEffect(() => {
+    let live = true;
+    setClientGst(null);
+    if (party) api(`/credit-notes/gst?partyId=${party.id}`).then((r) => live && setClientGst(r.gst)).catch(() => {});
+    return () => { live = false; };
+  }, [party]);
+  const gstOf = docket || (!form.docketNumber.trim() && clientGst);
+  const sum = gstOf && Number(form.amount) > 0 ? noteGst(form.amount, gstOf) : null;
   const set = (k, v) => {
     setForm((f) => ({ ...f, [k]: v }));
     setErrors(({ [k]: _r, ...rest }) => rest);
@@ -107,7 +127,7 @@ export default function CreditNotesPage() {
     try {
       const body = JSON.stringify({ partyId: party.id, noteDate: form.noteDate, docketNumber: form.docketNumber, reason: form.reason, amount: form.amount, note: form.note });
       const { note } = await api(editing ? `/credit-notes/${editing.id}` : '/credit-notes', { method: editing ? 'PATCH' : 'POST', body });
-      setMsg({ type: 'success', text: `${editing ? 'Changed' : 'Saved'}: ${note.number} · ${note.party.name} · ${formatINR(note.amount)}. It comes off the bill that has ${formatDate(note.date)} in its dates.`, id: note.id });
+      setMsg({ type: 'success', text: `${editing ? 'Changed' : 'Saved'}: ${note.number} · ${note.party.name} · ${formatINR(note.amount)} + GST ${formatINR(note.gst)} = ${formatINR(note.total)}. It comes off the bill that has ${formatDate(note.date)} in its dates.`, id: note.id });
       reset();
       setReload((n) => n + 1);
       partyRef.current?.focus();
@@ -120,7 +140,7 @@ export default function CreditNotesPage() {
   }
 
   async function remove(n) {
-    if (!window.confirm(`Delete credit note ${n.number} of ${formatINR(n.amount)} for ${n.party.name}? The bill and ledger of the client will change.`)) return;
+    if (!window.confirm(`Delete credit note ${n.number} of ${formatINR(n.total)} for ${n.party.name}? The bill and ledger of the client will change.`)) return;
     try {
       await api(`/credit-notes/${n.id}`, { method: 'DELETE' });
       if (editing?.id === n.id) reset();
@@ -175,9 +195,10 @@ export default function CreditNotesPage() {
             <select value={form.reason} onChange={(e) => set('reason', e.target.value)}>{REASONS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
             {err('reason')}
           </label>
-          <label className="field"><span>Amount (₹) *</span>
+          <label className="field"><span>Amount before GST (₹) *</span>
             <input type="number" min="0" step="any" inputMode="decimal" className={errors.amount ? 'invalid' : undefined} value={form.amount} onChange={(e) => set('amount', e.target.value)} onWheel={(e) => e.currentTarget.blur()} />
             {err('amount')}
+            {sum && <span className="cn-docket">{gstWords(gstOf.gstType, gstOf.gstRate)}: {formatINR(sum.gst)} · <b className="cn-total">Total {formatINR(sum.total)}</b></span>}
           </label>
           <label className="field span-2"><span>{form.reason === 'OTHER' ? 'Reason in words *' : 'Note'}</span>
             <input autoComplete="off" placeholder="e.g. 2 of 5 boxes broken, claim settled" className={errors.note ? 'invalid' : undefined} value={form.note} onChange={(e) => set('note', e.target.value)} />
@@ -202,7 +223,7 @@ export default function CreditNotesPage() {
         {list && !list.notes.length && <div className="empty-state"><Icon name="expenses" size={28} /><p>{q.trim() ? 'No credit note matches.' : 'No credit notes yet.'}</p></div>}
         {list?.notes.length > 0 && (
           <table className="data-table">
-            <thead><tr><th>Credit note</th><th>Date</th><th>Client</th><th>Docket</th><th>Reason</th><th className="num">Amount</th><th /></tr></thead>
+            <thead><tr><th>Credit note</th><th>Date</th><th>Client</th><th>Docket</th><th>Reason</th><th className="num">Amount</th><th className="num">GST</th><th className="num">Total</th><th /></tr></thead>
             <tbody>
               {list.notes.map((n) => (
                 <tr key={n.id}>
@@ -211,7 +232,9 @@ export default function CreditNotesPage() {
                   <td>{n.party.name}{isAdmin && <div className="cell-sub">{n.party.branch.name}</div>}</td>
                   <td>{n.docket ? <Link href={`/bookings/${n.docket.id}`}>{n.docket.number}</Link> : '—'}</td>
                   <td>{n.reasonText}{n.note && <div className="cell-sub">{n.note}</div>}<div className="cell-sub">by {n.by}{n.editedBy && `, changed by ${n.editedBy}`}</div></td>
-                  <td className="num strong">{formatINR(n.amount)}</td>
+                  <td className="num">{formatINR(n.amount)}</td>
+                  <td className="num">{formatINR(n.gst)}</td>
+                  <td className="num strong">{formatINR(n.total)}</td>
                   <td className="num">
                     <span className="ledger-acts">
                       <Link href={`/credit-notes/${n.id}`} className="link-like">Print</Link>
@@ -222,7 +245,7 @@ export default function CreditNotesPage() {
                 </tr>
               ))}
             </tbody>
-            <tfoot><tr><td colSpan={5}>Total{list.notes.length === 500 && ' (newest 500)'}</td><td className="num">{formatINR(list.total)}</td><td /></tr></tfoot>
+            <tfoot><tr><td colSpan={7}>Total with GST{list.notes.length === 500 && ' (newest 500)'}</td><td className="num">{formatINR(list.total)}</td><td /></tr></tfoot>
           </table>
         )}
       </section>

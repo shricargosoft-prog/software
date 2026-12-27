@@ -6,6 +6,7 @@ import { SAC_CODE } from '../../lib/company.js';
 import { STATE_CODES, stateOfGstin } from '../../lib/india-states.js';
 import { isoDate, num, parseDate, scopeBranchId } from '../../lib/period.js';
 import { billNumber } from '../acb/acb.service.js';
+import { notesBetween } from '../credit-notes/credit-notes.service.js';
 
 const MAX_BOOKINGS = 20_000;
 export const B2C_LARGE = 100_000; // other-state document above this value to a customer without GST number: listed one by one
@@ -33,7 +34,7 @@ function groupBy(rows, key) {
 const placeText = (state) => (STATE_CODES[state] ? `${STATE_CODES[state]}-${state}` : state);
 
 // Database rows -> the parts of the register
-export function buildRegister(bookings, { from, to }) {
+export function buildRegister(bookings, { from, to }, notes = []) {
   const dockets = bookings.map((b) => ({
     id: b.id,
     docketNumber: b.docketNumber,
@@ -78,6 +79,12 @@ export function buildRegister(bookings, { from, to }) {
     .sort((a, b) => a.place.localeCompare(b.place) || a.gstType.localeCompare(b.gstType) || a.rate - b.rate);
   const sac = groupBy(dockets, (d) => d.rate).map((rows) => ({ key: rows[0].rate, sac: SAC_CODE, rate: rows[0].rate, ...sums(rows) })).sort((a, b) => a.rate - b.rate);
   const total = (rows) => ({ rows, totals: sums(rows) });
+  // Credit notes we gave (damage / loss), with the GST they take back; CDNR = client with a GST number, CDNUR = without
+  const cdn = notes.map((n) => ({
+    key: `cn ${n.id}`, number: n.number, date: n.date, name: n.party.name, gstin: n.party.gstNumber || '', kind: n.party.gstNumber ? 'CDNR' : 'CDNUR',
+    place: placeText(stateOfGstin(n.party.gstNumber) || n.party.state || n.party.branch.state), docket: n.docket?.number || '', reason: n.reasonText,
+    gstType: n.gstType, rate: n.gstRate, taxable: n.amount, cgst: n.cgst, sgst: n.sgst, igst: n.igst, total: n.total, dockets: 1,
+  }));
 
   return {
     from,
@@ -87,6 +94,7 @@ export function buildRegister(bookings, { from, to }) {
     b2cLarge: total(b2cLarge),
     b2cOthers: total(b2cOthers),
     sac: total(sac),
+    cdn: total(cdn),
     noGstClients: [...new Set(dockets.filter((d) => d.type === 'ACCOUNT' && !d.gstin).map((d) => d.name))].sort(),
     dockets,
   };
@@ -109,7 +117,7 @@ export async function gstr1({ from, to, ...query }, user) {
     },
   });
   if (bookings.length > MAX_BOOKINGS) throw new Gstr1Error(`More than ${MAX_BOOKINGS} dockets in these dates. Choose a shorter date range.`);
-  return buildRegister(bookings, { from, to });
+  return buildRegister(bookings, { from, to }, await notesBetween({ gte: a, lte: b }, branchId));
 }
 
 // ---------- Excel: one sheet per part, like the return ----------
@@ -125,6 +133,7 @@ const SHEETS = [
   ['B2C Large', 'b2cLarge', [['Customer Name', 32, (r) => r.name, String], ...DOC, PLACE, RATE, COUNT, ...AMOUNTS]],
   ['B2C Others', 'b2cOthers', [PLACE, RATE, COUNT, ...AMOUNTS]],
   ['SAC Summary', 'sac', [['SAC Code', 12, (r) => r.sac, String], RATE, COUNT, ...AMOUNTS]],
+  ['Credit Notes', 'cdn', [['Type', 8, (r) => r.kind, String], ['Client GSTIN', 19, (r) => r.gstin, String], ['Client Name', 32, (r) => r.name, String], ['Note No.', 12, (r) => r.number, String], ['Note Date', 13, (r) => day(r.date), Date], ['Docket', 16, (r) => r.docket, String], ['Reason', 24, (r) => r.reason, String], PLACE, RATE, ...AMOUNTS]],
 ];
 const DOCKETS = [
   ['Docket No.', 18, (r) => r.docketNumber, String], ['Date', 13, (r) => day(r.date), Date], ['Type', 11, (r) => (r.type === 'CASH' ? 'Cash' : 'Account'), String],

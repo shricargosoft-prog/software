@@ -126,7 +126,7 @@ function Totals({ bill }) {
         {lines.map(([k, v]) => <tr key={k}><td>{k}</td><td className="r">{n2(v)}</td></tr>)}
         <tr className={bill.credits?.length ? 'grand b-gross' : 'grand'}><td>Grand Total</td><td className="r">{formatINR(t.total)}</td></tr>
         {bill.credits?.map((c) => (
-          <tr key={c.id} className="b-credit"><td>Less: Credit note {c.number}<small>{[c.reason, c.docket && `Docket ${c.docket}`].filter(Boolean).join(' · ')}</small></td><td className="r">− {n2(c.amount)}</td></tr>
+          <tr key={c.id} className="b-credit"><td>Less: Credit note {c.number}<small>{[c.reason, c.docket && `Docket ${c.docket}`, c.gst > 0 && `${n2(c.taxable)} + GST ${n2(c.gst)}`].filter(Boolean).join(' · ')}</small></td><td className="r">− {n2(c.amount)}</td></tr>
         ))}
         {bill.credits?.length > 0 && <tr className="grand"><td>{t.net < 0 ? 'Balance in your favour' : 'Net amount payable'}</td><td className="r">{formatINR(Math.abs(t.net))}</td></tr>}
       </tbody>

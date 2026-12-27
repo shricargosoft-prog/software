@@ -69,7 +69,7 @@ export async function clientBill(partyId, { from, to }, user) {
 
 // Credit notes dated in the bill's period are taken off the grand total (after GST): net = what the client pays
 export function withCredits(bill, notes) {
-  const credits = notes.map((n) => ({ id: n.id, number: n.number, date: n.date, reason: n.reasonText, docket: n.docket?.number || '', amount: n.amount }));
+  const credits = notes.map((n) => ({ id: n.id, number: n.number, date: n.date, reason: n.reasonText, docket: n.docket?.number || '', amount: n.total, taxable: n.amount, gst: n.gst }));
   const credit = credits.reduce((s, c) => s + Math.round(c.amount * 100), 0);
   return { ...bill, credits, totals: { ...bill.totals, credit: credit / 100, net: (Math.round(bill.totals.total * 100) - credit) / 100 } };
 }

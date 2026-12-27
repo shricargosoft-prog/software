@@ -22,6 +22,7 @@ const PARTS = [
   ['b2cLarge', 'B2C Large', 'No GST number, other state, above ₹ 1,00,000', [['Customer', (r) => r.name], ...DOC, PLACE, RATE, COUNT, ...AMOUNTS]],
   ['b2cOthers', 'B2C Others', 'Cash bookings and clients without a GST number, by state', [PLACE, RATE, COUNT, ...AMOUNTS]],
   ['sac', 'SAC Summary', 'All of the above by service code', [['SAC code', (r) => r.sac], RATE, COUNT, ...AMOUNTS]],
+  ['cdn', 'Credit Notes (CDNR / CDNUR)', 'Credit notes given in these dates (damaged / lost parcels), with the GST they take back. Not taken off the parts above.', [['Type', (r) => r.kind], ['GSTIN', (r) => r.gstin || '—'], ['Client', (r) => r.name], ['Note no.', (r) => <span className="nowrap">{r.number}</span>], ['Date', (r) => <span className="nowrap">{formatDate(r.date)}</span>], ['Docket', (r) => r.docket || '—'], PLACE, RATE, ...AMOUNTS]],
 ];
 
 function Part({ title, note, columns, part }) {
@@ -81,6 +82,7 @@ function Register() {
   }
 
   const t = data?.totals;
+  const has = t?.dockets > 0 || data?.cdn?.rows?.length > 0;
   const wrong = data ? new Set(data.b2b.rows.filter((r) => r.check).map((r) => r.name)).size : 0;
   return (
     <>
@@ -89,7 +91,7 @@ function Register() {
           <h1 className="page-title">GSTR-1 Return Register</h1>
           <p className="page-sub">{user.role === 'ADMIN' ? 'Every branch' : user.branch?.name} · {formatDate(from)} to {formatDate(to)}{t && ` · ${t.dockets} docket${t.dockets === 1 ? '' : 's'}`}</p>
         </div>
-        <button type="button" className="secondary-btn tool-btn" onClick={excel} disabled={exporting || !t?.dockets}>
+        <button type="button" className="secondary-btn tool-btn" onClick={excel} disabled={exporting || !has}>
           <Icon name="download" size={16} /> {exporting ? 'Preparing…' : 'Excel'}
         </button>
       </div>
@@ -99,8 +101,8 @@ function Register() {
       </div>
       {(error || exportError) && <div className="alert error">{error || exportError}</div>}
       {!data && !error && <p className="muted">Loading…</p>}
-      {t && !t.dockets && <div className="card empty-state"><Icon name="report" size={28} /><p>No bookings in these dates. Choose other dates.</p></div>}
-      {t?.dockets > 0 && (
+      {t && !has && <div className="card empty-state"><Icon name="report" size={28} /><p>No bookings in these dates. Choose other dates.</p></div>}
+      {has && (
         <>
           <div className="stats stats-5 gstr1-stats">
             <Stat label="Taxable value" value={formatINR(t.taxable)} />

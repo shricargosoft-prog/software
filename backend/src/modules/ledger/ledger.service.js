@@ -57,7 +57,7 @@ export function buildLedger({ partyId, opening, bookings, entries, notes = [], f
     ...billRows(partyId, bookings, { from, to, view }),
     ...notes.map((n) => ({
       key: `c${n.id}`, date: n.date, text: `Credit note · ${n.reasonText}`, number: n.number, creditNoteId: n.id, note: [n.docket && `Docket ${n.docket.number}`, n.note].filter(Boolean).join(' · '),
-      billNumber: '', by: n.by, editedBy: n.editedBy, debit: 0, credit: Math.round(n.amount * 100),
+      billNumber: '', by: n.by, editedBy: n.editedBy, debit: 0, credit: Math.round(n.total * 100),
     })),
     ...entries.map((e) => {
       const value = signed(e.kind, e.amount);
@@ -101,7 +101,7 @@ export async function clientLedger(partyId, { from, to, view }, user) {
   const [billsBefore, entriesBefore, notesBefore, notes, bookings, entries] = await Promise.all([
     prisma.booking.aggregate({ where: { ...billed, partyId, bookingDate: { lt: a } }, _sum: { grandTotal: true } }),
     prisma.ledgerEntry.groupBy({ by: ['kind'], where: { partyId, entryDate: { lt: a } }, _sum: { amount: true } }),
-    prisma.creditNote.aggregate({ where: { partyId, noteDate: { lt: a } }, _sum: { amount: true } }),
+    prisma.creditNote.aggregate({ where: { partyId, noteDate: { lt: a } }, _sum: { totalAmount: true } }),
     notesOf(partyId, { gte: a, lte: b }),
     prisma.booking.findMany({
       where: { ...billed, partyId, bookingDate: { gte: a, lte: b } },
@@ -112,7 +112,7 @@ export async function clientLedger(partyId, { from, to, view }, user) {
     prisma.ledgerEntry.findMany({ where: { partyId, entryDate: { gte: a, lte: b } }, orderBy: [{ entryDate: 'asc' }, { id: 'asc' }], include: { createdBy: { select: { name: true } }, editedBy: { select: { name: true } } } }),
   ]);
   if (bookings.length > MAX_DOCKETS) throw new LedgerError(`More than ${MAX_DOCKETS} dockets in these dates. Choose a shorter date range.`);
-  const opening = paise(billsBefore._sum.grandTotal) - paise(notesBefore._sum.amount) + entriesBefore.reduce((s, e) => s + signed(e.kind, e._sum.amount), 0);
+  const opening = paise(billsBefore._sum.grandTotal) - paise(notesBefore._sum.totalAmount) + entriesBefore.reduce((s, e) => s + signed(e.kind, e._sum.amount), 0);
   const shownAs = view === 'dockets' ? 'dockets' : 'bills';
   return { party, from, to, view: shownAs, ...buildLedger({ partyId, opening, bookings, entries, notes, from, to, view: shownAs }) };
 }
@@ -134,7 +134,7 @@ export function openBills(partyId, days, credits, today, notes = []) {
   }
   for (const n of notes) {
     const month = isoDate(n.noteDate).slice(0, 7);
-    paid.set(month, (paid.get(month) || 0) + paise(n._sum.amount));
+    paid.set(month, (paid.get(month) || 0) + paise(n._sum.totalAmount));
   }
   return [...months].sort(([a], [b]) => b.localeCompare(a)).map(([month, total]) => ({
     month,
@@ -149,7 +149,7 @@ export async function clientBills(partyId, user) {
   const [days, credits, notes] = await Promise.all([
     prisma.booking.groupBy({ by: ['bookingDate'], where: { ...billed, partyId: party.id }, _sum: { grandTotal: true } }),
     prisma.ledgerEntry.groupBy({ by: ['billNumber', 'kind'], where: { partyId: party.id, billNumber: { not: null } }, _sum: { amount: true } }),
-    prisma.creditNote.groupBy({ by: ['noteDate'], where: { partyId: party.id }, _sum: { amount: true } }),
+    prisma.creditNote.groupBy({ by: ['noteDate'], where: { partyId: party.id }, _sum: { totalAmount: true } }),
   ]);
   return openBills(party.id, days, credits, todayIST(), notes);
 }
@@ -161,11 +161,11 @@ export async function ledgerList(branchId) {
     prisma.party.findMany({ where: branchId ? { branchId } : {}, orderBy: { name: 'asc' }, select: { id: true, name: true, isActive: true, branch: { select: { id: true, name: true } } } }),
     prisma.booking.groupBy({ by: ['partyId'], where: { ...billed, partyId: { not: null }, ...where }, _sum: { grandTotal: true } }),
     prisma.ledgerEntry.groupBy({ by: ['partyId', 'kind'], where, _sum: { amount: true }, _max: { entryDate: true } }),
-    prisma.creditNote.groupBy({ by: ['partyId'], where, _sum: { amount: true } }),
+    prisma.creditNote.groupBy({ by: ['partyId'], where, _sum: { totalAmount: true } }),
   ]);
   const sums = new Map(parties.map((p) => [p.id, { debit: 0, credit: 0, lastPayment: null }]));
   for (const b of bills) if (sums.has(b.partyId)) sums.get(b.partyId).debit += paise(b._sum.grandTotal);
-  for (const n of notes) if (sums.has(n.partyId)) sums.get(n.partyId).credit += paise(n._sum.amount);
+  for (const n of notes) if (sums.has(n.partyId)) sums.get(n.partyId).credit += paise(n._sum.totalAmount);
   for (const e of entries) {
     const s = sums.get(e.partyId);
     if (!s) continue;

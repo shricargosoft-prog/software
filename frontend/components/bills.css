@@ -173,5 +173,8 @@
 .cn-table { width: 100%; border-collapse: collapse; margin: 18px 0; font-size: 12.5px; }
 .cn-table th, .cn-table td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
 .cn-table th { width: 32%; background: var(--tint); font-weight: 700; }
-.cn-amount { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; padding: 12px 14px; border: 1.5px solid #111; font-size: 15px; font-weight: 700; }
+.cn-parcel { margin-top: 4px; font-size: 11.5px; }
+.cn-parcel th { width: 16%; }
+.cn-end { margin-top: 6px; }
+.cn-words { max-width: 360px; margin: 0; }
 .cn-note { color: #555; font-size: 11.5px; }
