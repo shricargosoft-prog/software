@@ -701,6 +701,12 @@ input.changed { border-color: #f79009; background: #fffaeb; }
 .ops-save { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin-top: 14px; }
 .ops-save .primary-btn { margin: 0; }
 .ops-waiting { max-height: 420px; overflow: auto; }
+/* Operations: godown list on the left, last sheets on the right (stacked on smaller screens) */
+.ops-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; margin-bottom: 16px; }
+.ops-split > .card { margin: 0; min-width: 0; }
+.ops-split .link-like, .ops-split .num { white-space: nowrap; }
+.ops-acts { display: flex; align-items: center; justify-content: flex-end; gap: 10px; white-space: nowrap; }
+@media (max-width: 1099px) { .ops-split { grid-template-columns: minmax(0, 1fr); } }
 .ops-manifest { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 14px; flex-wrap: wrap; font-size: 14px; }
 .ops-manifest h2, .ops-manifest + p { margin: 0 0 6px; }
 .data-table tr.row-missing td { background: #fff6f5; }

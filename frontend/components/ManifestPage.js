@@ -167,45 +167,68 @@ export default function ManifestPage({ type }) {
         )}
       </section>
 
-      <section className="card">
-        <h2>In this godown ({waiting.length})</h2>
-        {!data && <p className="muted">Loading…</p>}
-        {data && !waiting.length && <p className="muted small">No parcels waiting here.</p>}
-        {waiting.length > 0 && (
-          <div className="table-scroll ops-waiting">
-            <table className="data-table">
-              <thead><tr>{heads}<th>Status</th><th /></tr></thead>
-              <tbody>{waiting.map((d) => <tr key={d.id}>{cells(d)}<td><StatusChip status={d.status} /></td><td><button type="button" className="link-like" aria-label={`Add ${d.docketNumber}`} onClick={() => { add(d); setMsg(null); }}>+ Add</button></td></tr>)}</tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      <div className="ops-split">
+        <section className="card">
+          <h2>In this godown ({waiting.length})</h2>
+          {!data && <p className="muted">Loading…</p>}
+          {data && !waiting.length && <p className="muted small">No parcels waiting here.</p>}
+          {waiting.length > 0 && (
+            <div className="table-scroll ops-waiting">
+              <table className="data-table">
+                <thead><tr><th>Docket</th><th>To</th><th className="num">Boxes · kg</th>{isDrs && !isCrossing && <th className="num">Collect</th>}<th>Status</th><th /></tr></thead>
+                <tbody>
+                  {waiting.map((d) => (
+                    <tr key={d.id}>
+                      <td><b>{d.docketNumber}</b><div className="cell-sub">{d.receiverName}</div></td>
+                      <td>{d.destCity}, {d.destState}</td>
+                      <td className="num">{d.boxes} · {formatNumber(d.weight)}</td>
+                      {isDrs && !isCrossing && <td className="num">{d.collect ? formatINR(d.collect) : '—'}</td>}
+                      <td><StatusChip status={d.status} /></td>
+                      <td><button type="button" className="link-like" aria-label={`Add ${d.docketNumber}`} onClick={() => { add(d); setMsg(null); }}>+ Add</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
 
-      {data?.manifests.length > 0 && (
         <section className="card">
           <h2>{isCrossing ? 'Last crossings' : isDrs ? 'Last DRS' : 'Last outward manifests'}</h2>
-          <div className="table-scroll">
-            <table className="data-table">
-              <thead><tr><th>Number</th><th>Made on</th><th>{isCrossing ? 'Transport' : isDrs ? 'Delivery person' : 'To branch'}</th>{isCrossing ? <><th>Their LR</th><th>Up to</th><th className="num">Charge</th></> : <th>Vehicle</th>}<th className="num">{isDrs ? 'Delivered' : 'Received'}</th><th />{isDrs && <th />}</tr></thead>
-              <tbody>
-                {data.manifests.map((m) => (
-                  <tr key={m.id}>
-                    <td><b>{m.number}</b></td><td>{formatDateTime(m.createdAt)}</td><td>{isCrossing ? m.partnerName : isDrs ? m.personName : m.toBranch?.name}</td>{isCrossing ? <><td>{m.partnerLr || '—'}</td><td>{m.partnerCity || '—'}</td><td className="num">{m.charge === null ? '—' : formatINR(m.charge)}</td></> : <td>{m.vehicleNumber || '—'}</td>}
-                    <td className="num">{m.done} / {m.count}</td><td><a href={`/manifests/${m.id}/print`} target="_blank" rel="noreferrer"><Icon name="download" size={14} /> Print</a></td>
-                    {isDrs && (
+          {!data && <p className="muted">Loading…</p>}
+          {data && !data.manifests.length && <p className="muted small">{isCrossing ? 'No crossing made yet.' : isDrs ? 'No DRS made yet.' : 'No outward manifest made yet.'}</p>}
+          {data?.manifests.length > 0 && (
+            <div className="table-scroll ops-waiting">
+              <table className="data-table">
+                <thead><tr><th>Number</th><th>{isCrossing ? 'Transport' : isDrs ? 'Delivery person' : 'To branch'}</th>{isCrossing && <th className="num">Charge</th>}<th className="num">{isDrs ? 'Delivered' : 'Received'}</th><th /></tr></thead>
+                <tbody>
+                  {data.manifests.map((m) => (
+                    <tr key={m.id}>
+                      <td><b>{m.number}</b><div className="cell-sub">{formatDateTime(m.createdAt)}</div></td>
                       <td>
-                        <button type="button" className="delete-btn" aria-label={`Delete ${m.number}`} disabled={deleting !== null} onClick={() => removeDrs(m)}>
-                          <Icon name="trash" size={15} /> {deleting === m.id ? 'Deleting…' : 'Delete'}
-                        </button>
+                        {isCrossing ? m.partnerName : isDrs ? m.personName : m.toBranch?.name}
+                        <div className="cell-sub">{(isCrossing ? [m.partnerLr && `LR ${m.partnerLr}`, m.partnerCity && `up to ${m.partnerCity}`] : [m.vehicleNumber]).filter(Boolean).join(' · ') || '—'}</div>
                       </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                      {isCrossing && <td className="num">{m.charge === null ? '—' : formatINR(m.charge)}</td>}
+                      <td className="num">{m.done} / {m.count}</td>
+                      <td>
+                        <div className="ops-acts">
+                          <a href={`/manifests/${m.id}/print`} target="_blank" rel="noreferrer"><Icon name="download" size={14} /> Print</a>
+                          {isDrs && (
+                            <button type="button" className="delete-btn" aria-label={`Delete ${m.number}`} disabled={deleting !== null} onClick={() => removeDrs(m)}>
+                              <Icon name="trash" size={15} /> {deleting === m.id ? 'Deleting…' : 'Delete'}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
-      )}
+      </div>
     </RoleGate>
   );
 }
