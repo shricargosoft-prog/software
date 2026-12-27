@@ -6,9 +6,8 @@ import { useEffect, useState } from 'react';
 import { RoleGate } from '@/components/AuthProvider';
 import { From, To } from '@/components/BillDoc';
 import Icon from '@/components/Icon';
-import { api, formatDate, formatDateTime, formatINR, formatKg } from '@/lib/api';
+import { api, formatDate, formatINR } from '@/lib/api';
 import { COMPANY } from '@/lib/company';
-import { STATUS_LABELS } from '@/lib/tracking';
 import { amountInWords } from '@/lib/words';
 
 const n2 = (v) => Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -35,7 +34,6 @@ function CreditNoteDoc() {
   if (error) return <div className="alert error">{error}</div>;
   if (!note) return <p className="muted">Loading…</p>;
   const p = note.parcel;
-  const c = p?.charges;
   return (
     <>
       <div className="no-print bill-bar">
@@ -62,11 +60,6 @@ function CreditNoteDoc() {
                   <tr><th>From</th><td>{p.from}</td><th>To</th><td>{p.to}</td></tr>
                   <tr><th>Sender</th><td>{p.sender}</td><th>Receiver</th><td>{p.receiver}</td></tr>
                   <tr><th>Invoice No.</th><td>{p.invoiceNumber || '—'}</td><th>Invoice value</th><td>{p.invoiceAmount === null ? '—' : formatINR(p.invoiceAmount)}</td></tr>
-                  <tr><th>E-way bill</th><td colSpan={3}>{p.ewayBills.length ? p.ewayBills.join(', ') : '—'}</td></tr>
-                  <tr><th>Boxes</th><td>{p.boxes}</td><th>Box size</th><td>{p.boxSizes.length ? p.boxSizes.join('; ') : '—'}</td></tr>
-                  <tr><th>Weight</th><td colSpan={3}>Actual {formatKg(p.actualWeight)} · Volumetric {formatKg(p.volumetricWeight)} · Chargeable <b>{formatKg(p.chargeableWeight)}</b></td></tr>
-                  <tr><th>Status</th><td colSpan={3}>{STATUS_LABELS[p.status] || p.status}{p.deliveredAt && ` on ${formatDateTime(p.deliveredAt)}`}</td></tr>
-                  <tr><th>Charges billed</th><td colSpan={3}>Freight {n2(c.freight)} · Fuel {n2(c.fuel)} · Docket {n2(c.docket)} · Handling {n2(c.handling)} · ODA {n2(c.oda)} = {n2(c.taxable)} + GST {n2(c.gst)} = <b>{formatINR(c.total)}</b></td></tr>
                 </tbody>
               </table>
             </>
