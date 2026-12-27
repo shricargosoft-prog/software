@@ -10,6 +10,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../../db.js';
 import { pendingCounts } from '../operations/operations.service.js';
 import { pendingCount as importPending } from '../imports/imports.service.js';
+import { deleteRequestCount } from '../acb/acb.service.js';
 import { isoDate, num, parseMonth, shiftMonth, todayIST } from '../../lib/period.js';
 
 const { sql, empty, raw } = Prisma;
@@ -158,7 +159,7 @@ export async function overview(month, branchId) {
       prisma.$queryRaw`
         SELECT (SELECT COUNT(*)::int FROM parties p WHERE p.is_active ${clientBranch}) AS clients,
                (SELECT COUNT(*)::int FROM branches WHERE is_active) AS branches`,
-      Promise.all([pendingCounts(branchId), importPending(branchId)]).then(([p, imports]) => ({ ...p, imports })),
+      Promise.all([pendingCounts(branchId), importPending(branchId), deleteRequestCount(branchId)]).then(([p, imports, billDeletes]) => ({ ...p, imports, ...(billDeletes ? { billDeletes } : {}) })),
       prisma.booking.findMany({
         where: { ...(branchId ? { branchId } : {}) },
         orderBy: { id: 'desc' },

@@ -336,6 +336,7 @@ model User {
   misEdits        MisEdit[]
   bookingEdits    BookingEdit[]
   accountBills    AccountBill[]
+  billDeleteAsks  AccountBill[]      @relation("BillDeleteRequestedBy")
   expenseEdits    Expense[]          @relation("ExpenseEditedBy")
 
   @@map("users")
@@ -568,8 +569,15 @@ model AccountBill {
   createdById Int?     @map("created_by_id")
   createdBy   User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now()) @map("created_at")
+  // a branch login cannot delete a bill: it asks, the admin approves (= deletes) or rejects
+  deleteRequestedById Int?      @map("delete_requested_by_id")
+  deleteRequestedBy   User?     @relation("BillDeleteRequestedBy", fields: [deleteRequestedById], references: [id], onDelete: SetNull)
+  deleteRequestedAt   DateTime? @map("delete_requested_at")
+  deleteReason        String?   @map("delete_reason")
+  deleteRejectedAt    DateTime? @map("delete_rejected_at") // the admin said no to the last request
 
   @@index([partyId, fromDate, toDate])
+  @@index([deleteRequestedAt])
   @@index([createdAt])
   @@map("account_bills")
 }

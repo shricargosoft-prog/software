@@ -100,10 +100,14 @@ export async function clientBill(partyId, dates, user) {
 const BILL_LIST = {
   id: true, number: true, fromDate: true, toDate: true, billDate: true, dockets: true, total: true, net: true, createdAt: true,
   party: { select: { id: true, name: true } }, createdBy: { select: { name: true } },
+  deleteRequestedAt: true, deleteReason: true, deleteRejectedAt: true, deleteRequestedBy: { select: { name: true } },
 };
+const BILL_INCLUDE = { party: { select: { id: true, name: true } }, createdBy: { select: { name: true } }, deleteRequestedBy: { select: { name: true } } };
 const summary = (x) => ({
   id: x.id, number: x.number, from: isoDate(x.fromDate), to: isoDate(x.toDate), billDate: isoDate(x.billDate), dockets: x.dockets,
   total: num(x.total), net: num(x.net), createdAt: x.createdAt, party: x.party, by: x.createdBy?.name || '',
+  deleteRequest: x.deleteRequestedAt ? { at: x.deleteRequestedAt, reason: x.deleteReason || '', by: x.deleteRequestedBy?.name || '' } : null,
+  deleteRejectedAt: x.deleteRequestedAt ? null : x.deleteRejectedAt || null,
 });
 
 // The saved bill with today's bank details and stamp
@@ -119,7 +123,7 @@ export async function generateBill(partyId, dates, user) {
   if (d.to > todayIST()) throw new BillError('To date cannot be after today (later bookings could not be billed any more)');
   const billDate = readBillDate(dates.billDate, d.to);
   const party = await findParty(partyId, user);
-  const same = await prisma.accountBill.findFirst({ where: { partyId: party.id, fromDate: d.a, toDate: d.b }, include: { party: { select: { id: true, name: true } }, createdBy: { select: { name: true } } } });
+  const same = await prisma.accountBill.findFirst({ where: { partyId: party.id, fromDate: d.a, toDate: d.b }, include: BILL_INCLUDE });
   if (same) return { bill: await shownBill(same), existing: true };
   const other = await prisma.accountBill.findFirst({ where: { partyId: party.id, fromDate: { lte: d.b }, toDate: { gte: d.a } }, select: BILL_LIST, orderBy: { fromDate: 'asc' } });
   if (other) {
@@ -134,7 +138,7 @@ export async function generateBill(partyId, dates, user) {
         number: data.number, partyId: party.id, branchId: party.branchId, fromDate: d.a, toDate: d.b, billDate: parseDate(data.date),
         dockets: data.totals.dockets, total: data.totals.total, net: data.totals.net, data, createdById: user.id,
       },
-      include: { party: { select: { id: true, name: true } }, createdBy: { select: { name: true } } },
+      include: BILL_INCLUDE,
     });
     return { bill: await shownBill(row), existing: false };
   } catch (err) {
@@ -177,17 +181,19 @@ export async function listBills(query, user) {
   const a = parseDate(query.from);
   const b = parseDate(query.to);
   if (a || b) where.billDate = { ...(a ? { gte: a } : {}), ...(b ? { lte: b } : {}) };
+  if (query.requests === '1') where.deleteRequestedAt = { not: null };
   const page = Math.max(1, Math.floor(Number(query.page)) || 1);
-  const [count, rows] = await Promise.all([
+  const [count, rows, requests] = await Promise.all([
     prisma.accountBill.count({ where }),
     prisma.accountBill.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * 50, take: 50, select: BILL_LIST }),
+    prisma.accountBill.count({ where: { party: scope(user), deleteRequestedAt: { not: null } } }),
   ]);
-  return { bills: rows.map(summary), count, page, pages: Math.max(1, Math.ceil(count / 50)) };
+  return { bills: rows.map(summary), count, page, pages: Math.max(1, Math.ceil(count / 50)), requests };
 }
 
 export async function savedBill(id, user) {
   const row = Number.isInteger(id) && id > 0
-    ? await prisma.accountBill.findFirst({ where: { id, party: scope(user) }, include: { party: { select: { id: true, name: true } }, createdBy: { select: { name: true } } } })
+    ? await prisma.accountBill.findFirst({ where: { id, party: scope(user) }, include: BILL_INCLUDE })
     : null;
   if (!row) throw new BillError('Bill not found', 404);
   return shownBill(row);
@@ -197,7 +203,7 @@ export async function savedBill(id, user) {
 export async function savedBills(ids, user) {
   const list = [...new Set(ids)].filter((n) => Number.isInteger(n) && n > 0).slice(0, 500);
   const [rows, bank, stamp] = await Promise.all([
-    prisma.accountBill.findMany({ where: { id: { in: list }, party: scope(user) }, include: { party: { select: { id: true, name: true } }, createdBy: { select: { name: true } } } }),
+    prisma.accountBill.findMany({ where: { id: { in: list }, party: scope(user) }, include: BILL_INCLUDE }),
     getBank(),
     getStamp(),
   ]);
@@ -212,10 +218,40 @@ export async function findBill(partyId, dates, user) {
   return row?.id ?? null;
 }
 
+// Only the admin deletes a bill (also = approving a branch's delete request); then those dates can be generated again
 export async function deleteBill(id) {
   const { count } = await prisma.accountBill.deleteMany({ where: { id } });
   return count > 0;
 }
+
+// A branch login asks the admin to delete one of its bills (a reason is needed)
+export async function requestDelete(id, reason, user) {
+  const why = String(reason || '').trim().replace(/\s+/g, ' ');
+  if (why.length < 3) throw new BillError('Write why this bill should be deleted');
+  if (why.length > 300) throw new BillError('Reason: at most 300 characters');
+  const bill = await prisma.accountBill.findFirst({ where: { id, party: scope(user) }, select: { id: true } });
+  if (!bill) throw new BillError('Bill not found', 404);
+  const { count } = await prisma.accountBill.updateMany({
+    where: { id, deleteRequestedAt: null },
+    data: { deleteRequestedAt: new Date(), deleteRequestedById: user.id, deleteReason: why, deleteRejectedAt: null },
+  });
+  if (!count) throw new BillError('Delete was already asked for this bill: waiting for the admin', 409);
+  return savedBill(id, user);
+}
+
+// The admin rejects the request (the bill stays), or the branch takes its own request back
+export async function dropRequest(id, user) {
+  const where = { id, deleteRequestedAt: { not: null }, party: scope(user) };
+  const { count } = await prisma.accountBill.updateMany({
+    where,
+    data: { deleteRequestedAt: null, deleteRequestedById: null, deleteReason: null, deleteRejectedAt: user.role === 'ADMIN' ? new Date() : null },
+  });
+  if (!count) throw new BillError('No delete request on this bill', 404);
+  return savedBill(id, user);
+}
+
+// Dashboard: bills waiting for the admin's OK to be deleted (branchId = that branch's bills)
+export const deleteRequestCount = (branchId) => prisma.accountBill.count({ where: { deleteRequestedAt: { not: null }, ...(branchId ? { branchId } : {}) } });
 
 // Credit notes dated in the bill's period are taken off the grand total (after GST): net = what the client pays
 export function withCredits(bill, notes) {

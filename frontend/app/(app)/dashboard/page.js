@@ -77,8 +77,8 @@ export default function Dashboard() {
           {/* ---------- Work still to do: opens the list ---------- */}
           {data.pending && (
             <nav className="todo-row" aria-label="Pending work">
-              {[['drs', 'DRS pending', 'In godown, DRS not made yet', 'box'], ['pod', 'POD pending', 'Out for delivery, POD not uploaded yet', 'camera'], ['imports', 'Import pending', 'Imported bookings with details missing', 'up']].filter(([type]) => type in data.pending).map(([type, label, sub, icon]) => (
-                <Link key={type} href={type === 'imports' ? '/import-bookings/pending' : `/pending?type=${type}${branchId ? `&branch=${branchId}` : ''}`} className={`todo${data.pending[type] ? ' is-open' : ''}`}>
+              {[['drs', 'DRS pending', 'In godown, DRS not made yet', 'box'], ['pod', 'POD pending', 'Out for delivery, POD not uploaded yet', 'camera'], ['imports', 'Import pending', 'Imported bookings with details missing', 'up'], ['billDeletes', 'Bill delete requests', user.role === 'ADMIN' ? 'Branches asked to delete a bill: approve or reject' : 'Waiting for the admin', 'trash']].filter(([type]) => type in data.pending).map(([type, label, sub, icon]) => (
+                <Link key={type} href={type === 'imports' ? '/import-bookings/pending' : type === 'billDeletes' ? '/acb/history?requests=1' : `/pending?type=${type}${branchId ? `&branch=${branchId}` : ''}`} className={`todo${data.pending[type] ? ' is-open' : ''}`}>
                   <span className="todo-icon"><Icon name={icon} size={22} /></span>
                   <span className="todo-text"><b>{label}</b><span>{data.pending[type] ? sub : 'All done'}</span></span>
                   <span className="todo-n">{data.pending[type].toLocaleString('en-IN')}</span>
