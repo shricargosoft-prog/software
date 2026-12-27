@@ -686,15 +686,13 @@ input.changed { border-color: #f79009; background: #fffaeb; }
 .mis-table .mis-acts { white-space: nowrap; }
 .mis-table .mis-acts > * { vertical-align: middle; }
 .mis-table .mis-acts .link-like { margin: 0 6px; }
-.mis-table tr.mis-editing td { background: #eef4ff; }
-.mis-table .mis-edit-row > td { padding: 12px 14px 14px; background: #f7faff; }
-.mis-edit-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0 0 10px; }
-.mis-edit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px 12px; }
-.mis-edit-grid .field { margin: 0; }
-.mis-edit-grid .field.changed input { border-color: #f0b400; background: #fffbea; }
-.mis-real { display: block; margin-top: 3px; color: #6b4e00; font-size: 12px; overflow-wrap: anywhere; }
-.mis-edit-acts { display: flex; gap: 10px; margin-top: 12px; }
-.mis-edit-acts .primary-btn { width: auto; color: #fff; padding: 8px 22px; }
+.mis-table td.mis-can-edit { cursor: cell; touch-action: manipulation; }
+.mis-table td.mis-can-edit:hover { box-shadow: inset 0 0 0 1px #9cc0f5; }
+.mis-table td.mis-edited:hover { box-shadow: inset 3px 0 0 #f0b400, inset 0 0 0 1px #9cc0f5; }
+.mis-table td.mis-open { padding: 2px; background: #fff; box-shadow: inset 0 0 0 2px var(--primary); }
+.mis-cell-input { width: 100%; min-width: 110px; padding: 5px 6px; font: inherit; border: 0; border-radius: 4px; background: #fffbea; outline: none; }
+.mis-cell-input[type='date'] { min-width: 132px; }
+.mis-real { display: block; margin: 2px 4px 0; color: #6b4e00; font-size: 11px; white-space: normal; overflow-wrap: anywhere; }
 .mis-mail { display: flex; flex-direction: column; gap: 12px; }
 .mis-mail h2, .mis-mail p, .mis-mail .alert { margin: 0; }
 .mis-mail .primary-btn { align-self: flex-start; }

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { RoleGate, useAuth } from '@/components/AuthProvider';
 import Icon from '@/components/Icon';
 import { StatusChip } from '@/components/ReportBits';
@@ -49,7 +49,7 @@ export default function MisReportPage() {
   const [error, setError] = useState('');
   const [exporting, setExporting] = useState(false);
   const [deletedView, setDeletedView] = useState(false);
-  const [editing, setEditing] = useState(null); // booking id of the row being edited
+  const [editing, setEditing] = useState(null); // the cell being edited: { id, key }
   const [busy, setBusy] = useState(null);
   const [reload, setReload] = useState(0);
   const [notice, setNotice] = useState('');
@@ -120,7 +120,55 @@ export default function MisReportPage() {
       setBusy(null);
     }
   }
-  const saveRow = (r, values) => rowAction(r, () => api(`/mis/rows/${r.id}`, { method: 'PATCH', body: JSON.stringify({ values }) }), `${r.docketNumber}: saved in the MIS report (the booking is not changed)`).then((ok) => ok && setEditing(null));
+  // One cell typed over: all the row's edits are sent again (the same as the booking = not edited)
+  async function saveCell(r, key, value) {
+    if (value.trim() === asText(shown(r, key)).trim()) return true; // nothing changed
+    const values = {};
+    for (const k of Object.keys(r.edited?.real || {})) values[k] = asText(shown(r, k));
+    values[key] = value;
+    for (const k of Object.keys(values)) if (values[k].trim() === asText(realOf(r, k)).trim()) delete values[k];
+    const label = FIELDS.find(([k]) => k === key)[1];
+    setBusy(r.id);
+    setError('');
+    try {
+      const fresh = await api(`/mis/rows/${r.id}`, { method: 'PATCH', body: JSON.stringify({ values }) });
+      // The new row at once (the next cell edited with Tab starts from it)
+      setData((d) => d && { ...d, rows: d.rows.map((x) => (x.id === r.id ? { ...fresh, serial: x.serial } : x)) });
+      setNotice(`${r.docketNumber}: ${label} saved in the MIS report (the booking is not changed)`);
+      return true;
+    } catch (e) {
+      setError(e.message);
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  }
+  // A single click on a link waits a moment, so a double-click edits the cell instead
+  const clickTimer = useRef(null);
+  const later = (run) => (e) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    clearTimeout(clickTimer.current);
+    clickTimer.current = setTimeout(run, 260);
+  };
+  const edit = deletedView ? null : {
+    editing,
+    busy,
+    start(r, key) {
+      clearTimeout(clickTimer.current);
+      setEditing({ id: r.id, key });
+      setNotice('');
+      setError('');
+    },
+    async save(r, key, value, next) {
+      if (!(await saveCell(r, key, value))) return false;
+      const i = FIELDS.findIndex(([k]) => k === key) + next;
+      // Only when this cell is still the open one (a double-click on another cell while saving keeps that one open)
+      setEditing((cur) => (cur?.id === r.id && cur.key === key ? (next && FIELDS[i] ? { id: r.id, key: FIELDS[i][0] } : null) : cur));
+      return true;
+    },
+    cancel: () => setEditing(null),
+  };
   const resetRow = (r) => window.confirm(`Show the real details of ${r.docketNumber} again in the MIS report?`) && rowAction(r, () => api(`/mis/rows/${r.id}`, { method: 'PATCH', body: JSON.stringify({ values: {} }) }), `${r.docketNumber}: real details shown again`);
   const deleteRow = (r) => window.confirm(`Delete docket ${r.docketNumber} from the MIS report?\n\nOnly the report: the booking, bill and tracking stay. You can bring it back from "Deleted".`)
     && rowAction(r, () => api(`/mis/rows/${r.id}`, { method: 'DELETE' }), `${r.docketNumber}: deleted from the MIS report`);
@@ -164,7 +212,7 @@ export default function MisReportPage() {
           </button>
         )}
       </div>
-      <p className="muted small mis-note">Edit or delete changes only this MIS report (list, Excel and email to the client). The booking, bill, ledger, tracking and real status stay as they are.</p>
+      <p className="muted small mis-note">Double-click any cell to change it (Enter = save, Tab = next cell, Esc = cancel). Edit or delete changes only this MIS report (list, Excel and email to the client): the booking, bill, ledger, tracking and real status stay as they are.</p>
 
       {showFilter && (
         <div className="mis-dates">
@@ -195,21 +243,24 @@ export default function MisReportPage() {
                   </thead>
                   <tbody>
                     {data.rows.map((r) => (
-                      <Fragment key={r.id}>
-                      <tr className={[r.status === 'CANCELLED' && 'inactive', editing === r.id && 'mis-editing'].filter(Boolean).join(' ') || undefined}>
+                      <tr key={r.id} className={r.status === 'CANCELLED' ? 'inactive' : undefined}>
                         <td className="num">{r.serial}</td>
-                        <Cell r={r} k="docketNumber"><a href={`/bookings/${r.id}/print`} target="_blank" rel="noreferrer" className="row-link">{r.docketNumber}</a></Cell>
-                        <Cell r={r} k="bookingDate" className="nowrap">{formatDate(r.bookingDate)}</Cell>
-                        <Cell r={r} k="sender"><button type="button" className="link-like" title={`Show only ${r.sender}`} onClick={() => search(r.sender, { name: r.sender, ...(r.partyId ? { partyId: r.partyId } : { sender: r.sender.trim() }) })}>{r.sender}</button></Cell>
-                        <Cell r={r} k="from">{r.from}</Cell>
-                        <Cell r={r} k="receiver">{r.receiver}</Cell>
-                        <Cell r={r} k="to">{r.to}</Cell>
-                        <Cell r={r} k="invoiceNumber">{r.invoiceNumber || '—'}</Cell>
-                        <Cell r={r} k="boxes" className="num">{r.boxes ?? '—'}</Cell>
-                        <Cell r={r} k="weight" className="num">{r.weight === null ? '—' : formatNumber(r.weight)}</Cell>
-                        <Cell r={r} k="edd" className="nowrap">{formatDate(r.edd)}</Cell>
-                        <Cell r={r} k="add" className="nowrap">{formatDate(r.add)}</Cell>
-                        <Cell r={r} k="status">
+                        <Cell r={r} k="docketNumber" edit={edit}>
+                          <a href={`/bookings/${r.id}/print`} target="_blank" rel="noreferrer" className="row-link" onClick={later(() => window.open(`/bookings/${r.id}/print`, '_blank', 'noopener'))}>{r.docketNumber}</a>
+                        </Cell>
+                        <Cell r={r} k="bookingDate" edit={edit} className="nowrap">{formatDate(r.bookingDate)}</Cell>
+                        <Cell r={r} k="sender" edit={edit}>
+                          <button type="button" className="link-like" title={`Show only ${r.sender}`} onClick={later(() => search(r.sender, { name: r.sender, ...(r.partyId ? { partyId: r.partyId } : { sender: r.sender.trim() }) }))}>{r.sender}</button>
+                        </Cell>
+                        <Cell r={r} k="from" edit={edit}>{r.from}</Cell>
+                        <Cell r={r} k="receiver" edit={edit}>{r.receiver}</Cell>
+                        <Cell r={r} k="to" edit={edit}>{r.to}</Cell>
+                        <Cell r={r} k="invoiceNumber" edit={edit}>{r.invoiceNumber || '—'}</Cell>
+                        <Cell r={r} k="boxes" edit={edit} className="num">{r.boxes ?? '—'}</Cell>
+                        <Cell r={r} k="weight" edit={edit} className="num">{r.weight === null ? '—' : formatNumber(r.weight)}</Cell>
+                        <Cell r={r} k="edd" edit={edit} className="nowrap">{formatDate(r.edd)}</Cell>
+                        <Cell r={r} k="add" edit={edit} className="nowrap">{formatDate(r.add)}</Cell>
+                        <Cell r={r} k="status" edit={edit}>
                           {isEdited(r, 'status') ? <span className="chip chip-edited">{r.statusText || '—'}</span> : <StatusChip status={r.status} />}
                           {r.hasPod && <> <a href={`/api/operations/pod/${r.id}`} target="_blank" rel="noreferrer">POD</a></>}
                         </Cell>
@@ -218,19 +269,12 @@ export default function MisReportPage() {
                             <button type="button" className="secondary-btn tool-btn" disabled={busy === r.id} onClick={() => restoreRow(r)}>Restore</button>
                           ) : (
                             <>
-                              <button type="button" className="secondary-btn tool-btn" aria-expanded={editing === r.id} disabled={busy === r.id} onClick={() => { setEditing(editing === r.id ? null : r.id); setNotice(''); setError(''); }}>Edit</button>
-                              {r.edited && <button type="button" className="link-like" disabled={busy === r.id} title={`Edited${r.edited.by ? ` by ${r.edited.by}` : ''}`} onClick={() => resetRow(r)}>Reset</button>}
+                              {r.edited && <button type="button" className="link-like" disabled={busy === r.id} title={`Edited${r.edited.by ? ` by ${r.edited.by}` : ''}: show the real details again`} onClick={() => resetRow(r)}>Reset</button>}
                               <button type="button" className="icon-btn" aria-label={`Delete ${r.docketNumber} from the MIS report`} title="Delete from the MIS report" disabled={busy === r.id} onClick={() => deleteRow(r)}><Icon name="trash" size={16} /></button>
                             </>
                           )}
                         </td>
                       </tr>
-                      {editing === r.id && (
-                        <tr className="mis-edit-row">
-                          <td colSpan={14}><EditRow r={r} busy={busy === r.id} onSave={(values) => saveRow(r, values)} onCancel={() => setEditing(null)} /></td>
-                        </tr>
-                      )}
-                      </Fragment>
                     ))}
                   </tbody>
                 </table>
@@ -252,77 +296,73 @@ export default function MisReportPage() {
   );
 }
 
-// A cell that shows the edited value marked, with the real one on hover
-function Cell({ r, k, className = '', children }) {
+// A cell: the edited value is marked (real one on hover); double-click = type over it right here
+function Cell({ r, k, edit, className = '', children }) {
   const edited = isEdited(r, k);
+  const open = edit?.editing?.id === r.id && edit.editing.key === k;
+  const cls = [className, edited && 'mis-edited', edit && 'mis-can-edit', open && 'mis-open'].filter(Boolean).join(' ');
   return (
-    <td className={`${className}${edited ? ' mis-edited' : ''}`.trim() || undefined} title={edited ? `Edited for the client. Real: ${realText(k, r.edited.real[k])}` : undefined}>
-      {children}
+    <td
+      className={cls || undefined}
+      title={open ? undefined : `${edited ? `Edited for the client. Real: ${realText(k, r.edited.real[k])}. ` : ''}${edit ? 'Double-click to change' : ''}`.trim() || undefined}
+      onDoubleClick={edit && !open ? (e) => { e.preventDefault(); edit.start(r, k); } : undefined}
+    >
+      {open ? <CellInput r={r} k={k} edit={edit} /> : children}
     </td>
   );
 }
 
-// The boxes of one row, under it. Enter = next box (last box: save), Ctrl/Cmd+S = save, Esc = cancel.
-function EditRow({ r, busy, onSave, onCancel }) {
-  const [form, setForm] = useState(() => Object.fromEntries(FIELDS.map(([key]) => [key, asText(shown(r, key))])));
+// The box in the cell. Enter = save, Tab / Shift+Tab = save and the next / previous cell, Esc = cancel, click away = save.
+function CellInput({ r, k, edit }) {
+  const kind = FIELDS.find(([key]) => key === k)[2];
+  const label = FIELDS.find(([key]) => key === k)[1];
+  const [value, setValue] = useState(() => asText(shown(r, k)));
   const ref = useRef(null);
+  const done = useRef(false);
   useEffect(() => {
-    ref.current?.querySelector('input')?.focus();
+    ref.current?.focus();
+    ref.current?.select?.();
   }, []);
 
-  function save() {
-    // Only what differs from the real booking is kept; the same as real = not edited
-    const values = {};
-    for (const [key] of FIELDS) if (form[key].trim() !== asText(realOf(r, key)).trim()) values[key] = form[key];
-    onSave(values);
+  async function finish(next) {
+    if (done.current) return;
+    done.current = true;
+    if (!(await edit.save(r, k, value, next))) {
+      done.current = false;
+      ref.current?.focus();
+    }
   }
   function keys(e) {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    if (e.key === 'Enter') {
       e.preventDefault();
-      save();
+      finish(0);
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      finish(e.shiftKey ? -1 : 1);
     } else if (e.key === 'Escape') {
-      onCancel();
-    } else if (e.key === 'Enter' && e.target.tagName === 'INPUT') {
-      e.preventDefault();
-      const boxes = [...ref.current.querySelectorAll('input')];
-      const next = boxes[boxes.indexOf(e.target) + 1];
-      if (next) next.focus();
-      else save();
+      done.current = true;
+      edit.cancel();
     }
   }
 
   return (
-    <div ref={ref} className="mis-edit" onKeyDown={keys}>
-      <p className="mis-edit-head">
-        <strong>Edit {r.docketNumber} for the client</strong>
-        <span className="muted small">Only the MIS report changes. Enter = next box, Ctrl+S = save, Esc = cancel.</span>
-      </p>
-      <div className="mis-edit-grid">
-        {FIELDS.map(([key, label, kind]) => {
-          const changed = form[key].trim() !== asText(realOf(r, key)).trim();
-          return (
-            <label key={key} className={`field${changed ? ' changed' : ''}`}>
-              <span>{label}</span>
-              <input
-                type={kind === 'date' ? 'date' : kind === 'text' ? 'text' : 'number'}
-                inputMode={kind === 'int' ? 'numeric' : kind === 'number' ? 'decimal' : undefined}
-                step={kind === 'number' ? 'any' : undefined}
-                min={kind === 'int' || kind === 'number' ? 0 : undefined}
-                list={key === 'status' ? 'mis-status-words' : undefined}
-                aria-label={label}
-                value={form[key]}
-                onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
-              />
-              {changed && <small className="mis-real">Real: {realText(key, realOf(r, key))}</small>}
-            </label>
-          );
-        })}
-      </div>
-      <datalist id="mis-status-words">{Object.values(STATUS_LABELS).map((w) => <option key={w} value={w} />)}</datalist>
-      <div className="mis-edit-acts">
-        <button type="button" className="primary-btn tool-btn" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</button>
-        <button type="button" className="secondary-btn tool-btn" disabled={busy} onClick={onCancel}>Cancel</button>
-      </div>
-    </div>
+    <>
+      <input
+        ref={ref}
+        className="mis-cell-input"
+        type={kind === 'date' ? 'date' : kind === 'text' ? 'text' : 'number'}
+        inputMode={kind === 'int' ? 'numeric' : kind === 'number' ? 'decimal' : undefined}
+        step={kind === 'number' ? 'any' : undefined}
+        min={kind === 'int' || kind === 'number' ? 0 : undefined}
+        list={k === 'status' ? 'mis-status-words' : undefined}
+        aria-label={`${label} of ${r.docketNumber}`}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={keys}
+        onBlur={() => finish(0)}
+      />
+      {k === 'status' && <datalist id="mis-status-words">{Object.values(STATUS_LABELS).map((w) => <option key={w} value={w} />)}</datalist>}
+      {isEdited(r, k) && <small className="mis-real">Real: {realText(k, r.edited.real[k])}</small>}
+    </>
   );
 }
