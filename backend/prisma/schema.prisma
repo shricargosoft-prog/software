@@ -93,6 +93,7 @@ model Booking {
   manifestItems   ManifestItem[]
   pod             Pod?
   creditNotes     CreditNote[]
+  misEdit         MisEdit?
   partyId         Int?           @map("party_id") // ACCOUNT booking: the client billed for it
   party           Party?         @relation(fields: [partyId], references: [id])
 
@@ -329,6 +330,7 @@ model User {
   ledgerEdits     LedgerEntry[]      @relation("LedgerEditedBy")
   creditNotes     CreditNote[]
   creditNoteEdits CreditNote[]       @relation("CreditNoteEditedBy")
+  misEdits        MisEdit[]
 
   @@map("users")
 }
@@ -502,4 +504,20 @@ model ImportFormat {
 
   @@index([partyId])
   @@map("import_formats")
+}
+
+// ================= MIS report =================
+
+// What the client sees in its MIS report (list, Excel, email) when a docket's row was edited or deleted there.
+// Only for the report: the booking, its bills, ledger, GSTR-1, tracking and status never change.
+model MisEdit {
+  bookingId   Int      @id @map("booking_id")
+  booking     Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  values      Json     @default("{}") // { docketNumber, bookingDate, sender, from, receiver, to, invoiceNumber, boxes, weight, edd, add, status } (only the edited ones; null = shown empty)
+  hidden      Boolean  @default(false) // deleted from the MIS report
+  updatedById Int?     @map("updated_by_id")
+  updatedBy   User?    @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("mis_edits")
 }

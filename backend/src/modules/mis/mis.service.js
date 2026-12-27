@@ -31,12 +31,70 @@ const select = {
   party: { select: { id: true, name: true } },
   pod: { select: { bookingId: true } },
   trackingEvents: { where: { status: 'DELIVERED' }, orderBy: { createdAt: 'desc' }, take: 1, select: { createdAt: true } },
+  misEdit: { select: { values: true, hidden: true, updatedAt: true, updatedBy: { select: { name: true } } } },
 };
+
+// ---- Edits in the MIS report: only what the client sees, the booking itself never changes ----
+// key -> kind of value
+export const EDIT_FIELDS = {
+  docketNumber: 'text', bookingDate: 'date', sender: 'text', from: 'text', receiver: 'text', to: 'text',
+  invoiceNumber: 'text', boxes: 'int', weight: 'number', edd: 'date', add: 'date', status: 'text',
+};
+const EDIT_NAMES = {
+  docketNumber: 'Docket No.', bookingDate: 'Booking Date', sender: 'Sender Party Name', from: 'From', receiver: 'Receiver Party Name',
+  to: 'To', invoiceNumber: 'Invoice No.', boxes: 'Boxes', weight: 'Weight (kg)', edd: 'EDD', add: 'ADD', status: 'Status',
+};
+const bad = (text) => Object.assign(new Error(text), { status: 400 });
+
+// { key: value } as typed -> clean values ('' = shown empty), or an error
+export function cleanEdit(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw bad('Nothing to save');
+  const out = {};
+  for (const [key, kind] of Object.entries(EDIT_FIELDS)) {
+    if (!(key in input)) continue;
+    const raw = input[key] === null || input[key] === undefined ? '' : String(input[key]).trim();
+    const name = EDIT_NAMES[key];
+    if (raw === '') {
+      if (key === 'docketNumber') throw bad('Docket No. cannot be empty');
+      out[key] = null;
+    } else if (kind === 'date') {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(raw) || !parseDate(raw) || isoDate(parseDate(raw)) !== raw) throw bad(`${name}: enter a valid date`);
+      out[key] = raw;
+    } else if (kind === 'int') {
+      const n = Number(raw);
+      if (!Number.isInteger(n) || n < 0 || n > 100000) throw bad(`${name}: enter a whole number`);
+      out[key] = n;
+    } else if (kind === 'number') {
+      const n = Number(raw);
+      if (!Number.isFinite(n) || n < 0 || n > 1000000) throw bad(`${name}: enter a number`);
+      out[key] = Math.round(n * 1000) / 1000;
+    } else {
+      out[key] = raw.slice(0, key === 'docketNumber' ? 40 : 200);
+    }
+  }
+  return out;
+}
+
+// The real row with the MIS edits on top; `real` keeps the real values of the edited fields
+function withEdit(row, edit) {
+  if (!edit) return row;
+  const values = edit.values && typeof edit.values === 'object' ? edit.values : {};
+  const real = {};
+  for (const key of Object.keys(EDIT_FIELDS)) {
+    if (!(key in values)) continue;
+    real[key] = key === 'status' ? row.statusText : row[key];
+    if (key === 'status') row.statusText = values.status ?? '';
+    else row[key] = values[key] ?? (key === 'invoiceNumber' ? '' : null);
+  }
+  row.edited = Object.keys(real).length ? { real, by: edit.updatedBy?.name || null, at: edit.updatedAt } : null;
+  row.hidden = edit.hidden;
+  return row;
+}
 
 export function toRow(b, serial, settings) {
   const edd = expectedDelivery(b.bookingDate, b.originState, b.destState, settings);
   const delivered = b.currentStatus === 'DELIVERED' ? b.trackingEvents[0]?.createdAt : null;
-  return {
+  const row = {
     serial,
     id: b.id,
     docketNumber: b.docketNumber,
@@ -51,13 +109,21 @@ export function toRow(b, serial, settings) {
     weight: Number(b.actualWeight),
     edd: isoDate(edd),
     add: delivered ? todayIST(delivered) : null, // the date in India
-    status: b.currentStatus,
+    status: b.currentStatus, // the real status (never changed by an MIS edit)
+    statusText: STATUS_LABELS[b.currentStatus], // what the client sees
     hasPod: Boolean(b.pod),
+    edited: null,
+    hidden: false,
   };
+  return withEdit(row, b.misEdit);
 }
 
-// query: from, to, and one of find (docket / party text), partyId, sender (walk-in name)
-const misWhere = (query, user) => bookingWhere({ ...query, month: 'all' }, user);
+// Rows deleted from the MIS report (shown only with deleted=1, to bring them back)
+const NOT_HIDDEN = { OR: [{ misEdit: null }, { misEdit: { hidden: false } }] };
+// query: from, to, and one of find (docket / party text), partyId, sender (walk-in name); deleted=1 = only the deleted rows
+const misWhere = (query, user) => ({
+  AND: [bookingWhere({ ...query, month: 'all' }, user), query.deleted === '1' ? { misEdit: { hidden: true } } : NOT_HIDDEN],
+});
 const orderBy = [{ bookingDate: 'desc' }, { id: 'desc' }];
 
 export async function misPage(query, user) {
@@ -69,11 +135,13 @@ export async function misPage(query, user) {
     prisma.booking.findMany({ where, orderBy, select, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE }),
   ]);
   const start = (page - 1) * PAGE_SIZE;
-  return { rows: rows.map((b, i) => toRow(b, start + i + 1, settings)), count, page, pageSize: PAGE_SIZE, pages: Math.max(1, Math.ceil(count / PAGE_SIZE)) };
+  const deleted = query.deleted === '1' ? count : await prisma.booking.count({ where: misWhere({ ...query, deleted: '1' }, user) });
+  return { rows: rows.map((b, i) => toRow(b, start + i + 1, settings)), count, deleted, page, pageSize: PAGE_SIZE, pages: Math.max(1, Math.ceil(count / PAGE_SIZE)) };
 }
 
 // Every row of the filter, or null when there are too many for one file
 export async function misAll(query, user) {
+  query = { ...query, deleted: undefined }; // a file or email never has the deleted rows
   const [settings, rows] = await Promise.all([
     getSettings(),
     prisma.booking.findMany({ where: misWhere(query, user), orderBy, select, take: MAX_EXPORT + 1 }),
@@ -96,7 +164,7 @@ const COLUMNS = [
   ['Weight (kg)', 12, (r) => r.weight, Number],
   ['EDD', 14, (r) => day(r.edd), Date],
   ['ADD', 14, (r) => day(r.add), Date],
-  ['Status', 22, (r) => STATUS_LABELS[r.status], String],
+  ['Status', 22, (r) => r.statusText, String],
 ];
 
 export function misExcel(rows) {
@@ -182,4 +250,38 @@ export async function mailClients({ emails, dates }, user) {
     })));
   }
   return results;
+}
+
+// The booking, when this login may change its MIS row (admin: any, branch: its own branch's bookings)
+async function ownBooking(id, user) {
+  const bookingId = Number(id);
+  if (!Number.isInteger(bookingId) || bookingId <= 0) return null;
+  return prisma.booking.findFirst({ where: { id: bookingId, ...bookingWhere({ month: 'all' }, user) }, select: { id: true } });
+}
+const notFound = () => Object.assign(new Error('Booking not found'), { status: 404 });
+
+// Save the edited values of one row (replaces the earlier edit); {} = back to the real values
+export async function saveEdit(id, input, user) {
+  const booking = await ownBooking(id, user);
+  if (!booking) throw notFound();
+  const values = cleanEdit(input);
+  await prisma.misEdit.upsert({
+    where: { bookingId: booking.id },
+    create: { bookingId: booking.id, values, updatedById: user.id },
+    update: { values, updatedById: user.id },
+  });
+  const [settings, b] = await Promise.all([getSettings(), prisma.booking.findUnique({ where: { id: booking.id }, select })]);
+  return toRow(b, null, settings);
+}
+
+// Delete a row from the MIS report (hidden = true) or bring it back (false). The booking stays.
+export async function setHidden(id, hidden, user) {
+  const booking = await ownBooking(id, user);
+  if (!booking) throw notFound();
+  await prisma.misEdit.upsert({
+    where: { bookingId: booking.id },
+    create: { bookingId: booking.id, values: {}, hidden, updatedById: user.id },
+    update: { hidden, updatedById: user.id },
+  });
+  return { ok: true };
 }

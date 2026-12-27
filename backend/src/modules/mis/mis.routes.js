@@ -5,7 +5,7 @@ import { prisma } from '../../db.js';
 import { mailConfigured } from '../../lib/mailer.js';
 import { parseDate } from '../../lib/period.js';
 import { isValidEmail, normalizeEmail } from '../../lib/security.js';
-import { mailClients, mailReport, misAll, misExcel, misFileName, misPage, misParties } from './mis.service.js';
+import { mailClients, mailReport, misAll, misExcel, misFileName, misPage, misParties, saveEdit, setHidden } from './mis.service.js';
 
 export const misRouter = Router();
 const MAX_EMAILS = 50;
@@ -86,4 +86,21 @@ misRouter.post('/email-clients', async (req, res) => {
   if (bad) return res.status(400).json({ error: `"${bad}" is not a valid email ID` });
   if (emails.length > MAX_EMAILS) return res.status(400).json({ error: `At most ${MAX_EMAILS} parties at a time` });
   res.json({ results: await mailClients({ emails, dates: readDates(req.body) }, req.user), printed: !mailConfigured() });
+});
+
+// Edits in the report are only what the client sees: the booking, bills, ledger and status never change
+const sendError = (res, err) => {
+  if (err.status) return res.status(err.status).json({ error: err.message });
+  throw err;
+};
+// PATCH /api/mis/rows/:id { values: { docketNumber, bookingDate, ..., status } }  ({} = back to the real values)
+misRouter.patch('/rows/:id', async (req, res) => {
+  try { res.json(await saveEdit(req.params.id, req.body?.values, req.user)); } catch (err) { sendError(res, err); }
+});
+// DELETE /api/mis/rows/:id = take the row out of the MIS report; POST /rows/:id/restore = bring it back
+misRouter.delete('/rows/:id', async (req, res) => {
+  try { res.json(await setHidden(req.params.id, true, req.user)); } catch (err) { sendError(res, err); }
+});
+misRouter.post('/rows/:id/restore', async (req, res) => {
+  try { res.json(await setHidden(req.params.id, false, req.user)); } catch (err) { sendError(res, err); }
 });

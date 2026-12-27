@@ -37,3 +37,30 @@ test('Excel file and names', async () => {
   assert.equal(periodText({ from: '2026-12-01', to: '2026-12-05' }), '01 Dec 2026 to 05 Dec 2026');
   assert.equal(periodText({}), 'all dates');
 });
+
+test('MIS edits change only what the client sees, the real values stay', async () => {
+  const { cleanEdit } = await import('../src/modules/mis/mis.service.js');
+  const settings = { eddSameStateDays: 2, eddOtherStateDays: 6 };
+  const base = {
+    id: 9, docketNumber: 'D1', bookingDate: new Date('2027-01-01T00:00:00Z'), bookingType: 'ACCOUNT', senderName: 'S',
+    receiverName: 'R', originState: 'Gujarat', destCity: 'Surat', destState: 'Gujarat', invoiceNumber: 'INV', totalBoxes: 3,
+    actualWeight: 12.5, currentStatus: 'OUTWARD', branch: { city: 'Ahmedabad' }, party: { id: 4, name: 'P' }, pod: null, trackingEvents: [],
+  };
+  const plain = toRow(base, 1, settings);
+  assert.equal(plain.statusText, 'In Transit');
+  assert.equal(plain.edited, null);
+  const values = cleanEdit({ receiver: '  New Receiver ', boxes: '5', add: '2027-01-03', status: 'Delivered', invoiceNumber: '' });
+  assert.deepEqual(values, { receiver: 'New Receiver', invoiceNumber: null, boxes: 5, add: '2027-01-03', status: 'Delivered' });
+  const row = toRow({ ...base, misEdit: { values, hidden: false, updatedAt: new Date(), updatedBy: { name: 'Admin' } } }, 1, settings);
+  assert.equal(row.receiver, 'New Receiver');
+  assert.equal(row.boxes, 5);
+  assert.equal(row.invoiceNumber, '');
+  assert.equal(row.add, '2027-01-03');
+  assert.equal(row.statusText, 'Delivered');
+  assert.equal(row.status, 'OUTWARD'); // the real status is not changed
+  assert.deepEqual(row.edited.real, { receiver: 'R', invoiceNumber: 'INV', boxes: 3, add: null, status: 'In Transit' });
+  assert.throws(() => cleanEdit({ docketNumber: ' ' }), /cannot be empty/);
+  assert.throws(() => cleanEdit({ edd: '2027-02-30' }), /valid date/);
+  assert.throws(() => cleanEdit({ boxes: '2.5' }), /whole number/);
+  assert.throws(() => cleanEdit({ weight: 'abc' }), /number/);
+});

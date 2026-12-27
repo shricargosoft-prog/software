@@ -27,7 +27,7 @@ function labelTable(table) {
       else if (!label) cell = 'action';
       else if (label === 'Status') cell = 'status';
       td.dataset.cell = cell;
-      td.dataset.label = cell === 'title' ? heads[titleCol] : label;
+      td.dataset.label = cell === 'title' ? heads[titleCol] : cell === 'full' ? '' : label;
       col += td.colSpan;
     }
   }
