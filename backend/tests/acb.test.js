@@ -44,3 +44,13 @@ test('credit notes come off the bill after GST', async () => {
   assert.deepEqual(b.credits.map((c) => [c.number, c.docket]), [['CN-0001', 'D1'], ['CN-0002', '']]);
   assert.deepEqual(withCredits(bill, []).totals.net, 1000.1);
 });
+
+test('bill date: chosen on the page, empty = today, not before To, not after today', async () => {
+  const { readBillDate } = await import('../src/modules/acb/acb.service.js');
+  assert.equal(readBillDate('', '2026-12-15', '2026-12-27'), '2026-12-27');
+  assert.equal(readBillDate('2026-12-20', '2026-12-15', '2026-12-27'), '2026-12-20');
+  assert.equal(readBillDate('2026-12-15', '2026-12-15', '2026-12-27'), '2026-12-15');
+  assert.throws(() => readBillDate('2026-12-14', '2026-12-15', '2026-12-27'), /before the To date/);
+  assert.throws(() => readBillDate('2026-12-28', '2026-12-15', '2026-12-27'), /after today/);
+  assert.throws(() => readBillDate('2026-02-30', '2026-01-15', '2026-12-27'), /valid bill date/);
+});

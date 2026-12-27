@@ -48,7 +48,7 @@ function SavedBill() {
         <div>
           <h1 className="page-title">{bill.party.name}</h1>
           <p className="page-sub">
-            {bill.number} · {formatDate(bill.from)} to {formatDate(bill.to)} · {s.dockets} docket{s.dockets === 1 ? '' : 's'} · {formatINR(s.total)}
+            {bill.number} · bill date {formatDate(bill.date)} · {formatDate(bill.from)} to {formatDate(bill.to)} · {s.dockets} docket{s.dockets === 1 ? '' : 's'} · {formatINR(s.total)}
             {bill.credits?.length ? ` · less credit notes ${formatINR(bill.totals.credit)} = ${formatINR(s.net)}` : ''}
           </p>
         </div>
@@ -58,7 +58,7 @@ function SavedBill() {
         </div>
       </div>
       <div className={`alert ${again ? 'warn' : 'info'} acb-saved`} role="status">
-        {again ? 'This bill was generated before, so it is not made again: here it is. ' : ''}
+        {again ? `This bill was generated before (bill date ${formatDate(bill.date)}), so it is not made again: here it is. ` : ''}
         Generated on {formatDateTime(s.createdAt)}{s.by ? ` by ${s.by}` : ''}. It stays as it was generated.
       </div>
       <BillFormats sample={bill} onDone={(f, st) => router.push(`/acb/bill/${billId}?${new URLSearchParams({ format: f, print: '1', ...(st ? { stamp: '1' } : {}) })}`)} />

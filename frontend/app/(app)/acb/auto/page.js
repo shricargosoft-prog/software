@@ -23,13 +23,13 @@ export default function AcbAutoPage() {
   const [sample, setSample] = useState(null); // the first bill, for the format previews
   const router = useRouter();
 
-  async function generate(from, to) {
+  async function generate(from, to, billDate) {
     setBusy(true);
     setError('');
     setDone(null);
     setSample(null);
     try {
-      const r = await api('/acb/bills/auto', { method: 'POST', body: JSON.stringify({ from, to }) });
+      const r = await api('/acb/bills/auto', { method: 'POST', body: JSON.stringify({ from, to, billDate }) });
       setDone(r);
       const first = r.results.find((x) => x.result !== 'skipped');
       if (first) setSample((await api(`/acb/bills/${first.bill.id}`)).bill);
@@ -53,25 +53,26 @@ export default function AcbAutoPage() {
         <Link href="/acb/history" className="secondary-btn tool-btn"><Icon name="history" size={16} /> History</Link>
       </div>
       <section className="card">
-        <BillDates autoFocus button={busy ? 'Generating…' : 'Generate bills of all clients'} from={`${currentMonthLocal()}-01`} to={todayLocal()} onSubmit={(from, to) => !busy && generate(from, to)} />
+        <BillDates autoFocus button={busy ? 'Generating…' : 'Generate bills of all clients'} from={`${currentMonthLocal()}-01`} to={todayLocal()} billDate={todayLocal()} onSubmit={(from, to, billDate) => !busy && generate(from, to, billDate)} />
       </section>
       {error && <div className="alert error">{error}</div>}
       {done && !done.results.length && <div className="card empty-state"><Icon name="expenses" size={28} /><p>No client has account bookings from {formatDate(done.from)} to {formatDate(done.to)}.</p></div>}
       {done?.results.length > 0 && (
         <section className="card">
           <div className="card-head">
-            <h2>{formatDate(done.from)} to {formatDate(done.to)}</h2>
+            <h2>{formatDate(done.from)} to {formatDate(done.to)} · bill date {formatDate(done.billDate)}</h2>
             <span className="muted small">{count('created')} generated now · {count('existing')} generated before · {count('skipped')} not generated</span>
           </div>
           <div className="table-scroll">
             <table className="data-table acb-results">
-              <thead><tr><th>Client</th><th>Bill no.</th><th>Dates</th><th className="num">Dockets</th><th className="num">Amount</th><th>Result</th><th /></tr></thead>
+              <thead><tr><th>Client</th><th>Bill no.</th><th>Dates</th><th>Bill date</th><th className="num">Dockets</th><th className="num">Amount</th><th>Result</th><th /></tr></thead>
               <tbody>
                 {done.results.map((r) => (
                   <tr key={r.party.id}>
                     <td><b>{r.party.name}</b>{r.reason && <div className="cell-sub">{r.reason}</div>}</td>
                     <td className="nowrap">{r.bill?.number || '—'}</td>
                     <td className="nowrap">{r.bill ? `${formatDate(r.bill.from)} – ${formatDate(r.bill.to)}` : '—'}</td>
+                    <td className="nowrap">{r.bill ? formatDate(r.bill.billDate) : '—'}</td>
                     <td className="num">{r.result === 'skipped' ? '—' : r.bill.dockets}</td>
                     <td className="num">{r.result === 'skipped' ? '—' : formatINR(r.bill.net)}</td>
                     <td><span className={`chip ${RESULT[r.result][1]}`}>{RESULT[r.result][0]}</span></td>

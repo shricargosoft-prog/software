@@ -61,8 +61,20 @@ async function findParty(partyId, user) {
   return party;
 }
 
+// The date printed on the bill: chosen on the page (ACB → Automatic / Manual), empty = today.
+// It cannot be before the bill's To date, nor after today.
+export function readBillDate(raw, to, today = todayIST()) {
+  const text = String(raw ?? '').trim();
+  if (!text) return today;
+  const d = parseDate(text);
+  if (!d || isoDate(d) !== text) throw new BillError('Enter a valid bill date');
+  if (text < to) throw new BillError('Bill date cannot be before the To date');
+  if (text > today) throw new BillError('Bill date cannot be after today');
+  return text;
+}
+
 // The bill as it is today (lines, totals, credit notes), without bank details and stamp
-async function buildBill(party, { a, b, from, to }) {
+async function buildBill(party, { a, b, from, to }, billDate = todayIST()) {
   const [notes, bookings] = await Promise.all([notesOf(party.id, { gte: a, lte: b }), prisma.booking.findMany({
     where: { partyId: party.id, bookingType: 'ACCOUNT', bookingDate: { gte: a, lte: b }, currentStatus: { not: 'CANCELLED' } },
     orderBy: [{ bookingDate: 'asc' }, { id: 'asc' }],
@@ -74,7 +86,7 @@ async function buildBill(party, { a, b, from, to }) {
   })]);
   if (bookings.length > MAX_DOCKETS) throw new BillError(`More than ${MAX_DOCKETS} dockets in one bill. Choose a shorter date range.`);
   const { branchId: _b, ...details } = party;
-  return { number: billNumber(party.id, from, to), date: todayIST(), from, to, party: details, ...withCredits(billLines(bookings), notes) };
+  return { number: billNumber(party.id, from, to), date: billDate, from, to, party: details, ...withCredits(billLines(bookings), notes) };
 }
 
 // Live bill (not saved): only for a look before generating
@@ -105,6 +117,7 @@ async function shownBill(row) {
 export async function generateBill(partyId, dates, user) {
   const d = readDates(dates);
   if (d.to > todayIST()) throw new BillError('To date cannot be after today (later bookings could not be billed any more)');
+  const billDate = readBillDate(dates.billDate, d.to);
   const party = await findParty(partyId, user);
   const same = await prisma.accountBill.findFirst({ where: { partyId: party.id, fromDate: d.a, toDate: d.b }, include: { party: { select: { id: true, name: true } }, createdBy: { select: { name: true } } } });
   if (same) return { bill: await shownBill(same), existing: true };
@@ -113,7 +126,7 @@ export async function generateBill(partyId, dates, user) {
     const s = summary(other);
     throw Object.assign(new BillError(`${party.name} already has bill ${s.number} for ${nice(s.from)} to ${nice(s.to)}, which overlaps these dates. Open that bill, or choose dates outside it.`, 409), { bill: s });
   }
-  const data = await buildBill(party, d);
+  const data = await buildBill(party, d, billDate);
   if (!data.items.length) throw new BillError(`${party.name} has no account bookings from ${nice(d.from)} to ${nice(d.to)}`);
   try {
     const row = await prisma.accountBill.create({
@@ -135,6 +148,7 @@ export async function generateBill(partyId, dates, user) {
 export async function generateAll(dates, user) {
   const d = readDates(dates);
   if (d.to > todayIST()) throw new BillError('To date cannot be after today (later bookings could not be billed any more)');
+  const billDate = readBillDate(dates.billDate, d.to);
   const groups = await prisma.booking.groupBy({
     by: ['partyId'],
     where: { bookingType: 'ACCOUNT', partyId: { not: null }, bookingDate: { gte: d.a, lte: d.b }, currentStatus: { not: 'CANCELLED' }, party: scope(user) },
@@ -143,17 +157,17 @@ export async function generateAll(dates, user) {
   const results = [];
   for (const p of parties) {
     try {
-      const { bill, existing } = await generateBill(p.id, d, user);
+      const { bill, existing } = await generateBill(p.id, { ...d, billDate }, user);
       results.push({ party: p, result: existing ? 'existing' : 'created', bill: bill.saved });
     } catch (err) {
       if (!(err instanceof BillError)) throw err;
       results.push({ party: p, result: 'skipped', reason: err.message, bill: err.bill || null });
     }
   }
-  return { from: d.from, to: d.to, results };
+  return { from: d.from, to: d.to, billDate, results };
 }
 
-// History: generated bills, newest first. query: q (client or bill no.), from / to (generated on), partyId, page
+// History: generated bills, newest first. query: q (client or bill no.), from / to (bill date), partyId, page
 export async function listBills(query, user) {
   const where = { party: scope(user) };
   const q = String(query.q || '').trim().slice(0, 60);

@@ -13,13 +13,13 @@ const run = (fn) => async (req, res) => {
     res.status(err.status).json({ error: err.message, ...(err.bill ? { bill: err.bill } : {}) });
   }
 };
-const dates = (o) => ({ from: String(o?.from || ''), to: String(o?.to || '') });
+const dates = (o) => ({ from: String(o?.from || ''), to: String(o?.to || ''), billDate: String(o?.billDate || '') });
 
 // History of generated bills: GET /api/acb/bills?q=&from=&to=&partyId=&page=
 acbRouter.get('/bills', run((req) => listBills(req.query, req.user)));
-// POST /api/acb/bills { partyId, from, to }  ->  { bill, existing }  (Manual)
+// POST /api/acb/bills { partyId, from, to, billDate }  ->  { bill, existing }  (Manual)
 acbRouter.post('/bills', run((req) => generateBill(Number(req.body?.partyId), dates(req.body), req.user)));
-// POST /api/acb/bills/auto { from, to }  ->  every client with bookings in the dates (Automatic)
+// POST /api/acb/bills/auto { from, to, billDate }  ->  every client with bookings in the dates (Automatic)
 acbRouter.post('/bills/auto', run((req) => generateAll(dates(req.body), req.user)));
 // GET /api/acb/bills/many?ids=1,2,3  ->  { bills } (print all)
 acbRouter.get('/bills/many', run(async (req) => ({ bills: await savedBills(String(req.query.ids || '').split(',').map(Number), req.user) })));

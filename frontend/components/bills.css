@@ -6,6 +6,7 @@
 .acb-ask .bill-dates { margin: 4px 0; }
 .bill-dates .field { flex: 0 1 180px; min-width: 130px; }
 .bill-dates .tool-btn { margin: 0; }
+.bill-dates .bill-date-note { align-self: center; }
 .bill-grid { --s: .4; border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, calc(794px * var(--s) + 4px)); justify-content: space-between; gap: 20px 16px; }
 .bill-grid legend { padding: 0; margin-bottom: 12px; font-weight: 700; }
 .bill-card { position: relative; cursor: pointer; display: block; }

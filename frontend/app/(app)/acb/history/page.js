@@ -45,8 +45,8 @@ export default function AcbHistoryPage() {
         </label>
       </div>
       <div className="mis-dates">
-        <label className="field"><span>Generated from</span><input type="date" value={from} onChange={reset(setFrom)} /></label>
-        <label className="field"><span>Generated to</span><input type="date" value={to} onChange={reset(setTo)} /></label>
+        <label className="field"><span>Bill date from</span><input type="date" value={from} onChange={reset(setFrom)} /></label>
+        <label className="field"><span>Bill date to</span><input type="date" value={to} onChange={reset(setTo)} /></label>
         {(from || to) && <button type="button" className="link-like" onClick={() => { setFrom(''); setTo(''); setPage(1); }}>Clear dates</button>}
         {bad && <span className="field-error">From date is after To date</span>}
       </div>
@@ -58,11 +58,11 @@ export default function AcbHistoryPage() {
           <>
             <div className="table-scroll">
               <table className="data-table">
-                <thead><tr><th>Generated on</th><th>Client</th><th>Bill no.</th><th>Bill dates</th><th className="num">Dockets</th><th className="num">Amount</th><th>By</th><th /></tr></thead>
+                <thead><tr><th>Bill date</th><th>Client</th><th>Bill no.</th><th>Bill period</th><th className="num">Dockets</th><th className="num">Amount</th><th>By</th><th /></tr></thead>
                 <tbody>
                   {data.bills.map((b) => (
                     <tr key={b.id}>
-                      <td className="nowrap">{formatDateTime(b.createdAt)}</td>
+                      <td className="nowrap">{formatDate(b.billDate)}<div className="cell-sub">made {formatDateTime(b.createdAt)}</div></td>
                       <td><b>{b.party.name}</b></td>
                       <td className="nowrap">{b.number}</td>
                       <td className="nowrap">{formatDate(b.from)} – {formatDate(b.to)}</td>

@@ -19,11 +19,11 @@ export default function AcbManualPage() {
   const [refused, setRefused] = useState(null); // { partyId, text, bill } dates that overlap a generated bill
   const [busy, setBusy] = useState(false);
 
-  async function generate(p, from, to) {
+  async function generate(p, from, to, billDate) {
     setBusy(true);
     setRefused(null);
     try {
-      const { bill, existing } = await api('/acb/bills', { method: 'POST', body: JSON.stringify({ partyId: p.id, from, to }) });
+      const { bill, existing } = await api('/acb/bills', { method: 'POST', body: JSON.stringify({ partyId: p.id, from, to, billDate }) });
       router.push(`/acb/bill/${bill.id}${existing ? '?again=1' : ''}`);
     } catch (e) {
       setRefused({ partyId: p.id, text: e.message, bill: e.bill });
@@ -75,7 +75,7 @@ export default function AcbManualPage() {
                   {open === p.id && (
                     <tr className="acb-ask">
                       <td colSpan={3}>
-                        <BillDates autoFocus button={busy ? 'Generating…' : 'Generate Bill'} from={`${currentMonthLocal()}-01`} to={todayLocal()} onCancel={() => { setOpen(null); setRefused(null); }} onSubmit={(from, to) => !busy && generate(p, from, to)} />
+                        <BillDates autoFocus button={busy ? 'Generating…' : 'Generate Bill'} from={`${currentMonthLocal()}-01`} to={todayLocal()} billDate={todayLocal()} onCancel={() => { setOpen(null); setRefused(null); }} onSubmit={(from, to, billDate) => !busy && generate(p, from, to, billDate)} />
                         {refused?.partyId === p.id && (
                           <div className="alert error acb-refused" role="alert">
                             {refused.text}
